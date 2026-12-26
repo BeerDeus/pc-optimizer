@@ -33,7 +33,9 @@ public static class ElevatedWorkerSession
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         using var end = new CancellationTokenSource();
         var outbox = Channel.CreateUnbounded<WorkerMessage>(new() { SingleReader = true });
-        var writer = WriteAsync(stream, outbox.Reader, stop);
+        // Lecture et écriture peuvent chacune constater la première que l'application a disparu.
+        var parentGone = false;
+        var writer = WriteAsync(stream, outbox.Reader, stop, () => Volatile.Write(ref parentGone, true));
         var listener = Task.CompletedTask;
         var result = WorkerSessionResult.Completed;
         try
@@ -46,14 +48,13 @@ public static class ElevatedWorkerSession
                 return WorkerSessionResult.Rejected;
             }
 
-            var parentGone = false;
             listener = Task.WhenAll(
-                ListenAsync(stream, stop, () => parentGone = true, end.Token),
+                ListenAsync(stream, stop, () => Volatile.Write(ref parentGone, true), end.Token),
                 HeartbeatAsync(outbox.Writer, end.Token));
             await ExecuteAsync(batch.Requests, handlers, outbox.Writer, stop.Token).ConfigureAwait(false);
 
             // Lu avant « terminé » : l'application ferme normalement le tube dès qu'elle reçoit ce message.
-            result = parentGone ? WorkerSessionResult.ParentGone : WorkerSessionResult.Completed;
+            result = Volatile.Read(ref parentGone) ? WorkerSessionResult.ParentGone : WorkerSessionResult.Completed;
             outbox.Writer.TryWrite(new DoneMessage());
         }
         finally
@@ -199,7 +200,7 @@ public static class ElevatedWorkerSession
         }
     }
 
-    private static async Task WriteAsync(Stream stream, ChannelReader<WorkerMessage> outbox, CancellationTokenSource stop)
+    private static async Task WriteAsync(Stream stream, ChannelReader<WorkerMessage> outbox, CancellationTokenSource stop, Action onParentGone)
     {
         try
         {
@@ -212,6 +213,7 @@ public static class ElevatedWorkerSession
         catch (Exception e) when (e is IOException or ObjectDisposedException)
         {
             // Application disparue : on arrête le travail au lieu de continuer sans témoin.
+            onParentGone();
             await stop.CancelAsync().ConfigureAwait(false);
         }
     }
