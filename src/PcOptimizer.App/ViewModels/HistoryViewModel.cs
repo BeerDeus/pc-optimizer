@@ -174,13 +174,7 @@ public sealed partial class HistoryViewModel : ScreenViewModel
     {
         var canUndo = _undo.CanUndo(entry)
             && (entry.Undo is not { Kind: UndoKind.MoveRollback } move || (UndoPayloads.ReadMove(move) is { } job && reversibleMoves.Contains(job)));
-        var (outcome, tone) = entry.Outcome switch
-        {
-            ActionOutcome.Succeeded => ("Réussi", BadgeTone.Good),
-            ActionOutcome.Partial => ("En partie", BadgeTone.Attention),
-            ActionOutcome.Cancelled => ("Annulé en cours", BadgeTone.Neutral),
-            _ => ("Échec", BadgeTone.Danger),
-        };
+        var (outcome, tone) = OutcomeTexts.Describe(entry.Outcome);
         return new HistoryRow(
             entry,
             entry.Date.ToLocalTime().ToString("HH:mm", French),

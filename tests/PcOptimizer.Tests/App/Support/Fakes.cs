@@ -20,6 +20,9 @@ internal sealed class FakeServices : ILocalLog, ISettingsStore, IStorageInventor
 
     public FakePc Pc { get; set; }
 
+    /// <summary>Si renseigné, le nettoyage et le démarrage passent par les vrais services, sur des données en mémoire.</summary>
+    public RealServices? Real { get; set; }
+
     public FakeCleanup Cleanup { get; } = new();
 
     public FakeMoves Moves { get; } = new();
@@ -90,7 +93,7 @@ internal sealed class FakeServices : ILocalLog, ISettingsStore, IStorageInventor
         History = History,
         Undo = History,
         BeforeAfter = History,
-        Startup = Startup,
+        Startup = Real?.Startup ?? Startup,
         StartupIssues = Startup,
         Storage = this,
         DiagnosticCollector = this,
@@ -101,8 +104,8 @@ internal sealed class FakeServices : ILocalLog, ISettingsStore, IStorageInventor
         Appearance = this,
         DiskScanner = this,
         DuplicateFinder = this,
-        Cleanup = Cleanup,
-        Hibernation = Cleanup,
+        Cleanup = Real?.Cleanup ?? Cleanup,
+        Hibernation = Real?.Hibernation ?? Cleanup,
         Moves = Moves,
         Games = Moves,
         Locations = this,

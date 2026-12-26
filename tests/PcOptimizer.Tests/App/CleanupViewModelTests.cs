@@ -140,11 +140,7 @@ public class CleanupViewModelTests
     [Fact]
     public async Task Un_disque_en_panne_est_signale_avant_le_recapitulatif()
     {
-        var failing = FakePcs.FailingDisk.Snapshot;
-        _services.Pc = FakePcs.FailingDisk with
-        {
-            Snapshot = failing with { Volumes = [.. failing.Volumes.Select(v => v with { DiskNumbers = [1] })] },
-        };
+        _services.Pc = FakePcs.FailingSystemDisk;
         var screen = Create();
         await screen.ActivateAsync();
         Assert.Equal(NoticeKind.Blocking, screen.DiskAlert!.Kind);

@@ -31,6 +31,12 @@ public sealed record RecapRequest
     /// </summary>
     public Func<bool, CancellationToken, Task<RecapRequest>>? RestorePointChanged { get; init; }
 
+    /// <summary>Bouton affiché pendant l'action.</summary>
+    public string StopLabel { get; init; } = "Arrêter";
+
+    /// <summary>Ce que l'arrêt fait vraiment ; <c>null</c> pour une action presque instantanée.</summary>
+    public string? StopText { get; init; }
+
     /// <summary>Espace avant et après l'action, si le montrer aide à décider.</summary>
     public GaugeModel? Gauge { get; init; }
 
@@ -106,6 +112,17 @@ public sealed partial class RecapViewModel : ObservableObject
 
     public string? InterruptionText => _request.InterruptionText;
 
+    public string StopLabel => _request.StopLabel;
+
+    public string? StopText => _request.StopText;
+
+    /// <summary>Issue de l'action, toujours écrite et pas seulement colorée.</summary>
+    public (string Text, BadgeTone Tone) Outcome => OutcomeTexts.Describe(Report?.Outcome ?? ActionOutcome.Failed);
+
+    public string OutcomeText => Outcome.Text;
+
+    public BadgeTone OutcomeTone => Outcome.Tone;
+
     public string CancelLabel => IsBlocked ? "Fermer" : "Annuler";
 
     public string? GainText => Recap.EstimatedGainBytes is { } gain ? $"environ {Format.Size(gain)}" : null;
@@ -170,13 +187,15 @@ public sealed partial class RecapViewModel : ObservableObject
         _started?.Invoke();
         var result = await Operation.RunAsync(Recap.Title, async (progress, token) => Report = await _request.Execute(progress, token));
         OnPropertyChanged(nameof(FreedText));
+        OnPropertyChanged(nameof(OutcomeText));
+        OnPropertyChanged(nameof(OutcomeTone));
         switch (result.Status)
         {
             case OperationStatus.Completed:
                 Stage = RecapStage.Finished;
                 break;
             case OperationStatus.Cancelled:
-                ErrorMessage = "Action annulée. Ce qui était déjà fait avant l'annulation le reste.";
+                ErrorMessage = "Action arrêtée. Ce qui était déjà fait avant l'arrêt le reste.";
                 Stage = RecapStage.Failed;
                 break;
             default:

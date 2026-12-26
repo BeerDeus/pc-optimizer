@@ -50,17 +50,18 @@ public sealed class VerdictEngine : IVerdictEngine
         return new Verdict
         {
             State = state,
-            Headline = Headline(state, important.Count),
+            Headline = Headline(state, important.Count, findings.Count - important.Count),
             Summary = Summary(state, main, findings.Count - important.Count, missing),
             Findings = findings,
             MainCauseIsHardware = main?.Kind == FindingKind.Hardware,
         };
     }
 
-    private static string Headline(OverallState state, int count) => state switch
+    private static string Headline(OverallState state, int count, int remarks) => state switch
     {
         OverallState.Urgent => "Sauvegardez vos fichiers maintenant",
-        OverallState.NeedsAttention => count == 1 ? "1 point à regarder" : $"{count} points à regarder",
+        OverallState.NeedsAttention => (count == 1 ? "1 point à regarder" : $"{count} points à regarder")
+            + (remarks == 0 ? string.Empty : remarks == 1 ? " et 1 remarque" : $" et {remarks} remarques"),
         OverallState.Unknown => "Impossible de conclure pour l'instant",
         _ => "Votre PC va bien",
     };
@@ -72,8 +73,6 @@ public sealed class VerdictEngine : IVerdictEngine
             OverallState.Unknown => "Trop peu d'informations ont pu être lues sur ce PC pour dire s'il va bien ou non.",
             OverallState.Good when remarks > 0 => "Aucun problème important n'a été trouvé. Les remarques ci-dessous sont sans gravité.",
             OverallState.Good => "Aucun problème n'a été trouvé dans les mesures effectuées.",
-            _ when main?.Kind == FindingKind.Hardware =>
-                $"La cause principale est matérielle : {LowerFirst(main.Title)}. Aucun logiciel, y compris celui-ci, ne peut la corriger.",
             _ => $"Le plus important : {LowerFirst(main?.Title ?? string.Empty)}.",
         };
 

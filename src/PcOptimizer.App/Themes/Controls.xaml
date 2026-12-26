@@ -8,6 +8,7 @@
   <c:VisibleWhen x:Key="VisibleWhen" />
   <c:VisibleWhen x:Key="HiddenWhen" Negate="True" />
   <c:Not x:Key="Not" />
+  <c:OneBased x:Key="OneBased" />
 
   <!-- Focus clavier : anneau de 2 px, décalé de 2 px. -->
   <Style x:Key="FocusRing">

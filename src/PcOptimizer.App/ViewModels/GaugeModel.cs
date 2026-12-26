@@ -55,6 +55,9 @@ public sealed record GaugeModel
 
     public IReadOnlyList<GaugeSegment> SegmentsAfter { get; init; } = [];
 
+    /// <summary>Le disque qui porte cet espace annonce une panne : l'espace libre n'est alors plus une bonne nouvelle.</summary>
+    public bool IsFailing { get; init; }
+
     public bool IsKnown => TotalBytes is > 0 && FreeBytes is not null;
 
     public bool HasAfter => IsKnown && FreeAfterBytes is not null;
@@ -80,7 +83,7 @@ public sealed record GaugeModel
 
     public string? FreeAfterText => HasAfter ? Free(FreeAfterBytes!.Value) : null;
 
-    public string? LevelText => (IsKnown ? Level : GaugeLevel.Comfortable) switch
+    public string? LevelText => IsFailing ? "Panne annoncée" : (IsKnown ? Level : GaugeLevel.Comfortable) switch
     {
         GaugeLevel.Low => "Peu de place",
         GaugeLevel.Critical => "Presque plein",
@@ -118,7 +121,7 @@ public sealed record GaugeModel
         }
     }
 
-    public static GaugeModel FromVolume(VolumeInfo volume)
+    public static GaugeModel FromVolume(VolumeInfo volume, bool isFailing = false)
     {
         ArgumentNullException.ThrowIfNull(volume);
         var used = volume is { TotalBytes: > 0, FreeBytes: { } free } ? Math.Max(0, volume.TotalBytes.Value - free) : (long?)null;
@@ -126,6 +129,7 @@ public sealed record GaugeModel
         {
             Title = $"Disque {DriveName(volume)}",
             Subtitle = Describe(volume),
+            IsFailing = isFailing,
             TotalBytes = volume.TotalBytes,
             FreeBytes = volume.FreeBytes,
             Segments = used is { } bytes ? [new GaugeSegment("Occupé", bytes)] : [],

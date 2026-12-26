@@ -11,16 +11,7 @@ namespace PcOptimizer.App.ViewModels;
 
 /// <param name="Rank">Position affichée : l'ordre a un sens.</param>
 /// <param name="OpenLabel"><c>null</c> = pas de bouton (écran non livré ou action hors de l'application).</param>
-public sealed record PriorityActionItem(int Rank, SuggestedAction Action, string? OpenLabel)
-{
-    /// <summary>« Gain estimé : environ 4,1 Go » ou « Gain à mesurer ».</summary>
-    public string? GainText => Action.GainText switch
-    {
-        null or "" => null,
-        var text when text.StartsWith("gain", StringComparison.OrdinalIgnoreCase) => "G" + text[1..],
-        var text => $"Gain estimé : {text}",
-    };
-}
+public sealed record PriorityActionItem(int Rank, SuggestedAction Action, string? OpenLabel);
 
 public sealed partial class HomeViewModel : ScreenViewModel
 {
@@ -204,7 +195,7 @@ public sealed partial class HomeViewModel : ScreenViewModel
             .Where(v => v.Kind is VolumeKind.Fixed or VolumeKind.Removable or VolumeKind.Unknown && (v.IsSystem || v.TotalBytes is > 0))
             .OrderByDescending(v => v.IsSystem)
             .ThenBy(v => v.Root, StringComparer.OrdinalIgnoreCase)
-            .Select(GaugeModel.FromVolume)
+            .Select(v => GaugeModel.FromVolume(v, inventory.HealthOf(v) == HealthState.Unhealthy))
             .ToList();
 
         // Jauges identiques : ne pas les remplacer, pour ne pas rejouer leur animation.
@@ -214,10 +205,7 @@ public sealed partial class HomeViewModel : ScreenViewModel
         }
 
         GaugesMessage = gauges.Count == 0 ? "Aucun disque n'a pu être lu." : null;
-        var failing = inventory.Disks.Where(d => d.Health.State == HealthState.Unhealthy).ToList();
-        DiskAlert = failing.Count == 0
-            ? null
-            : new NoticeViewModel(NoticeKind.Blocking, DiagnosticTexts.UnhealthyDiskWarning([.. failing.SelectMany(d => d.DriveLetters)]));
+        DiskAlert = DiagnosticTexts.DiskFailureNotice(inventory.Disks);
         if (!IsAnalyzed)
         {
             ShowStateWithoutAnalysis();
@@ -230,6 +218,8 @@ public sealed partial class HomeViewModel : ScreenViewModel
         Headline = StateBeforeAnalysis(_inventory);
         Summary = _session.Operations.IsRunning
             ? "Analyse en cours. Vous pouvez continuer à utiliser votre PC : rien n'est modifié."
+            : DiskAlert is not null
+                ? "Ne lancez rien d'autre avant d'avoir copié vos fichiers. L'analyse reste possible : elle lit des informations, elle ne modifie rien."
             : "Lancez l'analyse pour savoir ce qui ralentit votre PC. Elle lit des informations, elle ne modifie rien.";
     }
 

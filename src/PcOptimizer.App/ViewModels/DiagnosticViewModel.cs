@@ -228,11 +228,11 @@ public sealed partial class DiagnosticViewModel : ScreenViewModel
         Headline = verdict.Headline;
         Summary = verdict.Summary;
         TakenAtText = $"Analyse du {Format.DateTime(snapshot.TakenAt)}";
-        HardwareNotice = verdict.MainCauseIsHardware
+        HardwareNotice = DiagnosticTexts.DiskFailureNotice(snapshot.Disks) ?? (verdict.MainCauseIsHardware
             ? new NoticeViewModel(
                 NoticeKind.Warning,
                 "La cause principale est matérielle. Aucun logiciel, y compris celui-ci, ne peut la corriger.")
-            : null;
+            : null);
         Findings = [.. verdict.Findings.Select(f => new FindingItem(f, OpenLabelFor(f)))];
         Facts = BuildFacts(snapshot);
         Disks = BuildDisks(snapshot);

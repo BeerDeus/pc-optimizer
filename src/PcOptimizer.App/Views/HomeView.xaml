@@ -64,8 +64,8 @@
                       <StackPanel Grid.Column="1" MaxWidth="600" HorizontalAlignment="Left">
                         <TextBlock Style="{StaticResource Text.Subtitle}" Text="{Binding Action.Title}" />
                         <TextBlock Style="{StaticResource Text.Body}" Margin="0,2,0,0" Text="{Binding Action.Sentence}" />
-                        <TextBlock Style="{StaticResource Text.BodyStrong}" Margin="0,4,0,0" Foreground="{DynamicResource Brush.RiskNone}" Text="{Binding GainText}"
-                                   Visibility="{Binding GainText, Converter={StaticResource VisibleWhen}}" />
+                        <TextBlock Style="{StaticResource Text.BodyStrong}" Margin="0,4,0,0" Foreground="{DynamicResource Brush.RiskNone}" Text="{Binding Action.GainText}"
+                                   Visibility="{Binding Action.GainText, Converter={StaticResource VisibleWhen}}" />
                       </StackPanel>
                       <Button Grid.Column="2" Margin="24,0,0,0" VerticalAlignment="Center" MinWidth="190" Content="{Binding OpenLabel}"
                               Command="{Binding DataContext.OpenCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"

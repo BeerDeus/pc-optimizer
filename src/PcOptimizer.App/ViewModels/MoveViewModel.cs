@@ -307,6 +307,8 @@ public sealed partial class MoveViewModel : ScreenViewModel
             RecapRequest.Create(simulation, size > 0 ? $"Copier {Format.Size(size)}" : "Copier", _moves.ExecuteAsync) with
             {
                 Gauge = AfterCopy(target.Target.Volume, size),
+                StopLabel = "Annuler la copie",
+                StopText = "Annuler retire la copie incomplète. Vos fichiers d'origine restent en place.",
                 InterruptionText = SafeToInterrupt,
             },
             () => started = true);
@@ -334,6 +336,7 @@ public sealed partial class MoveViewModel : ScreenViewModel
             return RecapRequest.Create(simulation, gain is > 0 ? $"Supprimer les originaux ({Format.Size(gain)})" : "Supprimer les originaux", _moves.FinalizeAsync) with
             {
                 Gauge = await AfterDeletionAsync(row.From, gain),
+                StopText = "Si vous arrêtez, les originaux déjà supprimés ne reviennent pas : leur copie vérifiée est au nouvel emplacement. Vous pourrez reprendre.",
                 InterruptionText = "Vous pouvez fermer sans rien perdre : chaque original n'est supprimé qu'après relecture de sa copie. "
                     + "PC Optimizer vous proposera de reprendre à la prochaine ouverture.",
             };
@@ -349,7 +352,11 @@ public sealed partial class MoveViewModel : ScreenViewModel
         }
 
         await SimulateAndShowAsync(row, _moves.SimulateRollbackAsync, simulation => Task.FromResult(
-            RecapRequest.Create(simulation, "Revenir en arrière", _moves.RollbackAsync) with { InterruptionText = SafeToInterrupt }));
+            RecapRequest.Create(simulation, "Revenir en arrière", _moves.RollbackAsync) with
+            {
+                StopText = "Si vous arrêtez, vos originaux restent en place et vous pourrez terminer plus tard.",
+                InterruptionText = SafeToInterrupt,
+            }));
     }
 
     [RelayCommand(CanExecute = nameof(IsIdle))]
@@ -389,6 +396,13 @@ public sealed partial class MoveViewModel : ScreenViewModel
                 "Reprendre",
                 (plan, progress, token) => _moves.ResumeAsync(plan.Consume().Job.Id, progress, token)) with
             {
+                StopLabel = row.Job.Stage is MoveStage.DeletingOriginals or MoveStage.RollingBack ? "Arrêter" : "Annuler la copie",
+                StopText = row.Job.Stage switch
+                {
+                    MoveStage.DeletingOriginals => "Si vous arrêtez, les originaux déjà supprimés ne reviennent pas : leur copie vérifiée est au nouvel emplacement.",
+                    MoveStage.RollingBack => "Si vous arrêtez, vos originaux restent en place et vous pourrez terminer plus tard.",
+                    _ => "Annuler retire la copie incomplète. Vos fichiers d'origine restent en place.",
+                },
                 InterruptionText = SafeToInterrupt,
             }));
     }

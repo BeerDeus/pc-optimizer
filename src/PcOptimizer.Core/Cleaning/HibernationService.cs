@@ -69,7 +69,8 @@ public sealed class HibernationService(
             : null;
         var report = new ExecutionReport
         {
-            Title = plan.Recap.Title,
+            Title = !succeeded ? "La mise en veille prolongée n'a pas changé"
+                : enable ? "Mise en veille prolongée réactivée" : "Mise en veille prolongée désactivée",
             Outcome = succeeded ? ActionOutcome.Succeeded
                 : response.Status is ElevatedStatus.Cancelled or ElevatedStatus.Declined ? ActionOutcome.Cancelled
                 : ActionOutcome.Failed,

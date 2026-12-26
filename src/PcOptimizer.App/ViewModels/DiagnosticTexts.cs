@@ -58,7 +58,28 @@ public static class DiagnosticTexts
     public static string Plural(long count, string singular, string plural) =>
         $"{Format.Count(count)}\u00A0{(count >= 2 ? plural : singular)}";
 
-    public static string UnhealthyDiskWarning(IReadOnlyList<string> letters) =>
-        (letters.Count == 0 ? "Un disque de ce PC annonce une panne." : $"Le disque qui {Letters(letters).Replace("Contient", "contient", StringComparison.Ordinal)} annonce une panne.")
-        + " Sauvegardez vos fichiers importants sur un autre support avant toute autre chose.";
+    /// <summary>
+    /// Même message partout où un disque annonce une panne : quoi faire, concrètement et dans l'ordre. <c>null</c> si aucun.
+    /// </summary>
+    public static NoticeViewModel? DiskFailureNotice(IEnumerable<PhysicalDisk> disks)
+    {
+        var failing = disks.Where(d => d.Health.State == HealthState.Unhealthy).ToList();
+        if (failing.Count == 0)
+        {
+            return null;
+        }
+
+        var letters = failing.SelectMany(d => d.DriveLetters).ToList();
+        var subject = letters.Count == 0 ? "Un disque de ce PC annonce une panne."
+            : $"Le disque qui {Letters(letters).Replace("Contient", "contient", StringComparison.Ordinal)} annonce une panne. Il peut s'arrêter à tout moment.";
+        return new NoticeViewModel(NoticeKind.Blocking, subject + " Mettez d'abord vos fichiers à l'abri :")
+        {
+            Steps =
+            [
+                "Branchez un disque externe ou une clé USB assez grande.",
+                "Copiez-y ce que vous ne pourriez pas retrouver : photos, documents, travaux.",
+                "Faites ensuite remplacer ce disque. Aucun logiciel, y compris celui-ci, ne peut le réparer.",
+            ],
+        };
+    }
 }

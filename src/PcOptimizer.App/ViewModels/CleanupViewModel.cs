@@ -277,7 +277,10 @@ public sealed partial class CleanupViewModel : ScreenViewModel
             gain is > 0 ? $"Supprimer {Format.Size(gain)}" : "Nettoyer",
             _cleanup.ExecuteAsync,
             restorePoint,
-            (value, cancellation) => SimulateAsync(selected, value, cancellation));
+            (value, cancellation) => SimulateAsync(selected, value, cancellation)) with
+        {
+            StopText = "Vous pouvez arrêter à tout moment. Ce qui est déjà supprimé ne reviendra pas.",
+        };
     }
 
     private async Task RunAnalysisAsync(

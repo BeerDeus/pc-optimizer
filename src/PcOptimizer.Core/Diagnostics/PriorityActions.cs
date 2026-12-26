@@ -18,8 +18,11 @@ public sealed record PriorityAction
     /// <summary>Espace récupérable estimé ; <c>null</c> si ce n'est pas mesuré ou si le gain n'est pas de l'espace.</summary>
     public long? EstimatedGainBytes { get; init; }
 
-    /// <summary>« environ 4,1 Go », « gain à mesurer », « PC plus rapide »…</summary>
-    public required string GainText { get; init; }
+    /// <summary>
+    /// Phrase affichable telle quelle. « Gain estimé » est réservé à un nombre d'octets mesuré : ailleurs, c'est une
+    /// possibilité (« Peut rendre le PC plus rapide »), ou <c>null</c> si l'on ne peut rien annoncer.
+    /// </summary>
+    public required string? GainText { get; init; }
 
     public required SuggestedScreen Screen { get; init; }
 }
@@ -32,8 +35,8 @@ public static class PriorityActions
     public const string CleanupId = "action.cleanup";
     public const string MoveId = "action.move";
 
-    public const string GainToMeasure = "gain à mesurer";
-    public const string FasterPc = "PC plus rapide";
+    public const string GainToMeasure = "Gain à mesurer";
+    public const string FasterPc = "Peut rendre le PC plus rapide";
 
     /// <summary>En dessous, proposer un nettoyage serait du bruit.</summary>
     public const long WorthwhileCleanupBytes = 500L * 1024 * 1024;
@@ -81,11 +84,11 @@ public static class PriorityActions
     {
         if (Is(FindingIds.DiskFailure))
         {
-            yield return Simple("Sauvegarder vos fichiers maintenant", "vos fichiers à l'abri");
+            yield return Simple("Sauvegarder vos fichiers maintenant", "Met vos fichiers à l'abri");
         }
         else if (Is(FindingIds.DiskWear))
         {
-            yield return Simple("Garder une copie de vos fichiers importants", "vos fichiers à l'abri");
+            yield return Simple("Garder une copie de vos fichiers importants", "Met vos fichiers à l'abri");
         }
         else if (Is(FindingIds.SystemOnHdd))
         {
@@ -101,19 +104,19 @@ public static class PriorityActions
         }
         else if (Is(FindingIds.CpuHot) || Is(FindingIds.DiskHot))
         {
-            yield return Simple("Aérer et dépoussiérer le PC", "PC moins chaud");
+            yield return Simple("Aérer et dépoussiérer le PC", "Peut refroidir le PC");
         }
         else if (Is(FindingIds.CpuBusy))
         {
-            yield return Simple("Surveiller le programme qui occupe le processeur", GainToMeasure);
+            yield return Simple("Surveiller le programme qui occupe le processeur", null);
         }
         else if (Is(FindingIds.StartupMany))
         {
-            yield return Simple("Alléger le démarrage de Windows", "démarrage plus rapide");
+            yield return Simple("Alléger le démarrage de Windows", "Peut raccourcir le démarrage");
         }
         else if (Is(FindingIds.RebootPending) || Is(FindingIds.LongUptime))
         {
-            yield return Simple("Redémarrer le PC", GainToMeasure);
+            yield return Simple("Redémarrer le PC", null);
         }
         else if (Is(FindingIds.PowerSaver))
         {
@@ -121,7 +124,7 @@ public static class PriorityActions
         }
         else if (Is(FindingIds.Windows10Support))
         {
-            yield return Simple("Préparer la suite de Windows 10", "PC mieux protégé");
+            yield return Simple("Préparer la suite de Windows 10", null);
         }
         else if (Is(FindingIds.SystemVolumeFull) && !Facts.IsSystemStorageFailing(snapshot))
         {
@@ -135,7 +138,7 @@ public static class PriorityActions
         // Un processeur faible n'a pas d'action propre : l'annoncer dans « À faire » serait trompeur.
         bool Is(string cause) => FindingIds.Is(finding.Id, cause);
 
-        PriorityAction Simple(string title, string gainText) => new()
+        PriorityAction Simple(string title, string? gainText) => new()
         {
             Id = finding.Id,
             Title = title,
@@ -149,7 +152,7 @@ public static class PriorityActions
     {
         var drive = SystemDrive(snapshot);
         var free = Facts.Space(snapshot.SystemVolume) is { } space
-            ? $"Il reste {Format.Size(space.Free)} libres sur {drive}. "
+            ? $"Le disque {drive} n'a plus que {Format.Size(space.Free)} libres. "
             : string.Empty;
         return new PriorityAction
         {
@@ -159,7 +162,7 @@ public static class PriorityActions
                 ? "L'analyse vous dira ce qui peut être nettoyé, sans rien supprimer."
                 : "Des fichiers inutiles peuvent être nettoyés ; vous choisissez lesquels avant toute suppression."),
             EstimatedGainBytes = gain,
-            GainText = gain is null ? GainToMeasure : $"environ {Format.Size(gain)}",
+            GainText = gain is null ? GainToMeasure : $"Gain estimé : environ {Format.Size(gain)}",
             Screen = SuggestedScreen.Cleanup,
         };
     }

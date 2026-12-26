@@ -11,6 +11,7 @@ using PcOptimizer.App.Services;
 using PcOptimizer.App.Shell;
 using PcOptimizer.App.ViewModels;
 using PcOptimizer.Core.Actions;
+using PcOptimizer.Core.Cleaning;
 using PcOptimizer.Core.Common;
 using PcOptimizer.Core.Elevation;
 using PcOptimizer.Core.Settings;
@@ -55,7 +56,7 @@ public class CaptureTests
         ["65-espace-doublons"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.DiskSpace), AnalyzeAsync, FindDuplicatesAsync, SelectTab(3))),
         ["66-espace-fenetre-minimale"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.DiskSpace), AnalyzeAsync, SelectLargestTileAsync), 880, 600, 2),
         ["70-nettoyage-vide"] = new(FakePcs.SlowAndFull, Show(ScreenId.Cleanup)),
-        ["71-nettoyage-en-cours"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.Cleanup), StartAnalysisAsync), Pending: true),
+        ["71-nettoyage-en-cours"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.Cleanup), StartAnalysisAsync), Pending: true, Setup: HoldCleanup),
         ["72-nettoyage-selection"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.Cleanup), AnalyzeAsync)),
         ["73-nettoyage-mesure-administrateur"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.Cleanup), AnalyzeAsync, MeasureAsync, ExpandAllAsync)),
         ["74-nettoyage-fenetre-minimale"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.Cleanup), AnalyzeAsync), 880, 600, 2),
@@ -77,13 +78,17 @@ public class CaptureTests
         ["96-historique"] = new(FakePcs.SlowAndFull, Show(ScreenId.History), Setup: FillHistory),
         ["97-historique-illisible"] = new(FakePcs.SlowAndFull, Show(ScreenId.History), Setup: s => s.History.LoadError = new IOException("Lecture impossible")),
         ["98-historique-fenetre-minimale"] = new(FakePcs.SlowAndFull, Show(ScreenId.History), 880, 600, 2, Setup: FillHistory),
-        ["30-recapitulatif-reversible"] = new(FakePcs.Healthy, c => OpenRecapAsync(c, Recaps.Reversible)),
-        ["31-recapitulatif-irreversible"] = new(FakePcs.Healthy, c => OpenRecapAsync(c, Recaps.Irreversible)),
-        ["32-recapitulatif-bloque"] = new(FakePcs.FailingDisk, c => OpenRecapAsync(c, Recaps.Blocked)),
-        ["33-recapitulatif-en-cours"] = new(FakePcs.Healthy, RunRecapAsync),
-        ["34-recapitulatif-resultat"] = new(FakePcs.Healthy, FinishRecapAsync),
-        ["35-recapitulatif-echec"] = new(FakePcs.Healthy, FailRecapAsync),
-        ["36-recapitulatif-fenetre-minimale"] = new(FakePcs.Healthy, c => OpenRecapAsync(c, Recaps.Irreversible), 880, 600, 2),
+        ["30-recapitulatif-demarrage"] = new(FakePcs.Healthy, Then(Show(ScreenId.Startup), ToggleSpotifyAsync)),
+        ["31-recapitulatif-nettoyage"] = new(FakePcs.Healthy, Then(Show(ScreenId.Cleanup), AnalyzeAsync, MeasureAsync, SelectRiskyAsync, CleanAsync)),
+        ["32-recapitulatif-bloque"] = new(FakePcs.FailingSystemDisk, Then(Show(ScreenId.Cleanup), AnalyzeAsync, CleanAsync)),
+        ["33-recapitulatif-en-cours"] = new(FakePcs.Healthy, Then(Show(ScreenId.Cleanup), AnalyzeAsync, SelectTemporaryAsync, CleanAsync, ConfirmAndHoldAsync)),
+        ["34-recapitulatif-resultat"] = new(FakePcs.Healthy, Then(Show(ScreenId.Cleanup), AnalyzeAsync, MeasureAsync, CleanAsync, ConfirmAsync)),
+        ["35-recapitulatif-refuse"] = new(
+            FakePcs.Healthy, Then(Show(ScreenId.Cleanup), AnalyzeAsync, MeasureAsync, SelectOnlyRiskyAsync, CleanAsync, ConfirmAsync), Setup: s => s.Real!.Declines = true),
+        ["36-recapitulatif-fenetre-minimale"] = new(FakePcs.Healthy, Then(Show(ScreenId.Cleanup), AnalyzeAsync, MeasureAsync, SelectRiskyAsync, CleanAsync), 880, 600, 2),
+        ["37-recapitulatif-petit-ecran"] = new(FakePcs.Healthy, Then(Show(ScreenId.Cleanup), AnalyzeAsync, MeasureAsync, SelectRiskyAsync, CleanAsync), 960, 490, 2),
+        ["38-recapitulatif-erreur"] = new(FakePcs.Healthy, FailRecapAsync),
+        ["39-recapitulatif-veille-prolongee"] = new(FakePcs.Healthy, Then(Show(ScreenId.Cleanup), HibernateAsync)),
     };
 
     public static TheoryData<string, EffectiveTheme> All
@@ -152,10 +157,10 @@ public class CaptureTests
         var services = new FakeServices(scene.Pc)
         {
             CollectGate = scene.Pending ? new TaskCompletionSource() : null,
-            Cleanup = { Gate = scene.Pending ? new TaskCompletionSource() : null },
             ScanGate = scene.Pending ? new TaskCompletionSource() : null,
             Initial = new AppSettings { ReduceMotion = true, Theme = theme == EffectiveTheme.Dark ? AppTheme.Dark : AppTheme.Light },
         };
+        services.Real = new RealServices(services);
         scene.Setup?.Invoke(services);
         var app = services.ToAppServices();
         var settings = new AppSettingsService(services, services);
@@ -277,6 +282,13 @@ public class CaptureTests
         context.Window.Close();
     }
 
+    private static void HoldCleanup(FakeServices services)
+    {
+        // Le vrai service irait trop vite pour être photographié.
+        services.Real = null;
+        services.Cleanup.Gate = services.CollectGate;
+    }
+
     private static void FillHistory(FakeServices services)
     {
         services.History.Entries.AddRange(FakeHistory.Samples);
@@ -330,17 +342,54 @@ public class CaptureTests
         return WpfHost.IdleAsync();
     }
 
-    private static async Task RunRecapAsync(Context context)
+    private static async Task ToggleSpotifyAsync(Context context)
     {
-        await OpenRecapAsync(context, Recaps.Running(context.Release));
-        context.Shell.Dialog!.ConfirmCommand.Execute(null);
-        await WaitUntilAsync(() => context.Shell.Dialog.Operation.PercentText is not null);
+        ((StartupViewModel)context.Shell.CurrentScreen!).Items.Single(i => i.Name == "Spotify").IsOn = false;
+        await WaitUntilAsync(() => context.Shell.HasDialog);
     }
 
-    private static async Task FinishRecapAsync(Context context)
+    private static async Task HibernateAsync(Context context)
     {
-        await OpenRecapAsync(context, Recaps.Finished);
-        await context.Shell.Dialog!.ConfirmCommand.ExecuteAsync(null);
+        ((CleanupViewModel)context.Shell.CurrentScreen!).ChangeHibernationCommand.Execute(null);
+        await WaitUntilAsync(() => context.Shell.HasDialog);
+    }
+
+    private static Task SelectRiskyAsync(Context context) =>
+        SelectAsync(context, id => id is CleanupCategoryId.UserTemp or CleanupCategoryId.WindowsTemp or CleanupCategoryId.BrowserCache or CleanupCategoryId.RecycleBin
+            or CleanupCategoryId.WindowsOld or CleanupCategoryId.ComponentStore);
+
+    private static Task SelectOnlyRiskyAsync(Context context) => SelectAsync(context, id => id == CleanupCategoryId.ComponentStore);
+
+    private static Task SelectTemporaryAsync(Context context) => SelectAsync(context, id => id is CleanupCategoryId.UserTemp or CleanupCategoryId.Thumbnails);
+
+    private static Task SelectAsync(Context context, Func<CleanupCategoryId, bool> isWanted)
+    {
+        foreach (var row in ((CleanupViewModel)context.Shell.CurrentScreen!).Rows)
+        {
+            row.IsSelected = isWanted(row.Category.Id);
+        }
+
+        return WpfHost.IdleAsync();
+    }
+
+    private static async Task CleanAsync(Context context)
+    {
+        ((CleanupViewModel)context.Shell.CurrentScreen!).CleanCommand.Execute(null);
+        await WaitUntilAsync(() => context.Shell.HasDialog);
+    }
+
+    private static async Task ConfirmAsync(Context context)
+    {
+        context.Shell.Dialog!.IsAcknowledged = true;
+        await context.Shell.Dialog.ConfirmCommand.ExecuteAsync(null);
+    }
+
+    private static async Task ConfirmAndHoldAsync(Context context)
+    {
+        context.Services.Real!.DeletionGate = context.DeletionGate;
+        context.Shell.Dialog!.IsAcknowledged = true;
+        context.Shell.Dialog.ConfirmCommand.Execute(null);
+        await WaitUntilAsync(() => context.Shell.Dialog.Operation.PercentText is not null);
     }
 
     private static async Task FailRecapAsync(Context context)
@@ -391,6 +440,10 @@ public class CaptureTests
 
     private sealed class Context(FakeServices services, ShellViewModel shell, MainWindow window, FrameworkElement root, ThemeManager theme, Scene scene) : IDisposable
     {
+        public FakeServices Services => services;
+
+        public ManualResetEventSlim DeletionGate { get; } = new();
+
         public ShellViewModel Shell => shell;
 
         public MainWindow Window => window;
@@ -429,7 +482,7 @@ public class CaptureTests
         public void Dispose()
         {
             services.CollectGate?.TrySetResult();
-            services.Cleanup.Gate?.TrySetResult();
+            DeletionGate.Set();
             services.ScanGate?.TrySetResult();
             Release.TrySetResult();
             theme.Dispose();

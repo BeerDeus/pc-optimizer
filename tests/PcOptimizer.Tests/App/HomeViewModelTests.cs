@@ -62,16 +62,26 @@ public class HomeViewModelTests
         var home = Create();
         await home.ActivateAsync();
         await RunAsync(home);
-        Assert.Equal("3 points à regarder", home.Headline);
+        Assert.Equal(_services.Pc.Verdict.Headline, home.Headline);
         Assert.Equal([1, 2, 3], home.Actions.Select(a => a.Rank));
-        Assert.Equal(["Gain estimé : environ 4,1 Go", "Gain à mesurer", null], home.Actions.Select(a => a.GainText));
-
-        // Le Déplacement n'est pas livré ici : son action reste affichée, sans bouton.
-        Assert.Equal(["Ouvrir le nettoyage", null, "Voir le diagnostic"], home.Actions.Select(a => a.OpenLabel));
         Assert.Equal("Analyser à nouveau", home.PrimaryAction!.Label);
 
-        home.OpenCommand.Execute(home.Actions[0]);
+        // « Gain estimé » annonce des octets mesurés, jamais une promesse.
+        Assert.DoesNotContain(home.Actions, a => a.Action.GainText?.Contains("Gain estimé", StringComparison.Ordinal) == true);
+
+        var cleanup = home.Actions.Single(a => a.Action.Screen == SuggestedScreen.Cleanup);
+        Assert.Equal("Ouvrir le nettoyage", cleanup.OpenLabel);
+        home.OpenCommand.Execute(cleanup);
         Assert.Equal(ScreenId.Cleanup, _navigation.Current);
+    }
+
+    [Fact]
+    public async Task Une_action_vers_un_ecran_absent_reste_affichee_sans_bouton()
+    {
+        _services.Pc = FakePcs.SlowAndFull with { Actions = [new("Déplacer", "Phrase.", null, SuggestedScreen.Move)] };
+        var home = Create();
+        await RunAsync(home);
+        Assert.Null(home.Actions.Single().OpenLabel);
     }
 
     [Fact]
