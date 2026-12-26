@@ -51,8 +51,10 @@ public static class ElevatedWorkerSession
                 ListenAsync(stream, stop, () => parentGone = true, end.Token),
                 HeartbeatAsync(outbox.Writer, end.Token));
             await ExecuteAsync(batch.Requests, handlers, outbox.Writer, stop.Token).ConfigureAwait(false);
-            outbox.Writer.TryWrite(new DoneMessage());
+
+            // Lu avant « terminé » : l'application ferme normalement le tube dès qu'elle reçoit ce message.
             result = parentGone ? WorkerSessionResult.ParentGone : WorkerSessionResult.Completed;
+            outbox.Writer.TryWrite(new DoneMessage());
         }
         finally
         {

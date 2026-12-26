@@ -1,3 +1,4 @@
+using System.IO;
 using PcOptimizer.Core.Cleaning;
 
 namespace PcOptimizer.Tests.Core.Cleaning;

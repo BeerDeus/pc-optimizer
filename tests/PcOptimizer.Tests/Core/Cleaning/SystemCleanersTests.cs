@@ -1,3 +1,4 @@
+using System.IO;
 using PcOptimizer.Core.Cleaning;
 using PcOptimizer.Core.Elevation;
 using PcOptimizer.Core.Safety;
