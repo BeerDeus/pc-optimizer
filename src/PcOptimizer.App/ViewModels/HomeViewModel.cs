@@ -9,7 +9,7 @@ namespace PcOptimizer.App.ViewModels;
 
 /// <param name="Rank">Position affichée : l'ordre a un sens.</param>
 /// <param name="OpenLabel"><c>null</c> = pas de bouton (écran non livré ou action hors de l'application).</param>
-public sealed record PriorityActionItem(int Rank, PriorityActionItem Action, string? OpenLabel)
+public sealed record PriorityActionItem(int Rank, SuggestedAction Action, string? OpenLabel)
 {
     /// <summary>« Gain estimé : environ 4,1 Go » ou « Gain à mesurer ».</summary>
     public string? GainText => Action.GainText switch
@@ -227,7 +227,7 @@ public sealed partial class HomeViewModel : ScreenViewModel
         UpdatePrimaryAction();
     }
 
-    private string? OpenLabelFor(PriorityActionItem action) =>
+    private string? OpenLabelFor(SuggestedAction action) =>
         ScreenCatalog.FromSuggestion(action.Screen) is { } screen && _navigation.CanNavigate(screen)
             ? ScreenCatalog.Get(screen).OpenLabel
             : null;

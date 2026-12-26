@@ -22,7 +22,7 @@ Tests jetables du relecteur, à convertir en vrais tests : `RelecturePerteJetabl
 ## Sécurité
 1. **IMPORTANT** Le processus administrateur peut charger une DLL piégée depuis le dossier du .exe ou %TEMP%\.net : contrôle des dossiers avant runas, préchargement depuis System32 en première instruction de Main, EventSourceSupport=false, corriger SECURITY.md:46-49 et le commentaire d'AssemblyAttributes.cs.
 2. **IMPORTANT** DISM utilise C:\Windows\Temp : créer un dossier aléatoire à ACL protégée (TEMP, TMP, /ScratchDir). `WindowsSystemCommands.cs:84`
-3. **IMPORTANT** Un SID ou GUID collé à une lettre passe dans le rapport : `S-1-\d+(?:-\d+)+` sans `\b`. `PersonalDataScrubber.cs:131`
+3. ✅ Corrigé (tests des trois cas à ajouter). Un SID ou GUID collé à une lettre passe dans le rapport : `S-1-\d+(?:-\d+)+` sans `\b`. `PersonalDataScrubber.cs:131`
 4. Mineurs : lister par handle épinglé ; SeRestore inutile en mesure ; refuser les virgules dans les enums JSON ; documenter DOTNET_GCPath et DOTNET_DiagnosticPorts ; avertir si l'app est lancée en administrateur ; garder un seul handle dans ProgramIdentity ; Release : séparer construction (lecture) et publication (écriture), actions épinglées par SHA, attestation de provenance.
 
 ## Relectures non faites

@@ -128,8 +128,8 @@ public sealed partial class PersonalDataScrubber
 
     /// <summary>SID, GUID (souvent un identifiant d'installation) et adresse IPv4.</summary>
     [GeneratedRegex(
-        @"\bS-1-\d+(?:-\d+)+\b"
-        + @"|\{?\b[0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12}\b\}?"
+        @"S-1-\d+(?:-\d+)+"
+        + @"|\{?(?<![0-9A-Fa-f])[0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12}(?![0-9A-Fa-f])\}?"
         + @"|(?<![\d.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?![\d.])",
         RegexOptions.CultureInvariant)]
     private static partial Regex IdentifierPattern();
