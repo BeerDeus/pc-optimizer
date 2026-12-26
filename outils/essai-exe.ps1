@@ -96,7 +96,7 @@ try {
     Ouvrir 'Espace disque'
     $debut = Get-Date
     Cliquer 'Analyser C:'
-    Attendre 'fin de l''analyse de C:' 420 { Trouver 'Analyser à nouveau' ([System.Windows.Automation.ControlType]::Button) } | Out-Null
+    Attendre 'fin de l''analyse de C:' 900 { Trouver 'Analyser à nouveau' ([System.Windows.Automation.ControlType]::Button) } | Out-Null
     Write-Host ("Analyse réelle de C: : {0:N0} s" -f ((Get-Date) - $debut).TotalSeconds)
     Photo '03-espace'
 

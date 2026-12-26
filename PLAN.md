@@ -27,6 +27,7 @@
 - [ ] Rapport avant/après : inclure les nettoyages interrompus après de vraies suppressions.
 - [ ] Interface : apostrophes et espaces insécables, groupe « Thème » annoncé par les lecteurs d'écran, barre de défilement plus large à 200 %.
 - [ ] Essai automatique : surveiller le réseau pendant tout l'essai, processus administrateur compris.
+- [ ] Mesurer et accélérer l'analyse de C: (6 min 30 sur la machine de CI, très chargée en petits fichiers).
 - [ ] Signature de code, pour éviter l'avertissement SmartScreen.
 
 ## Décisions
