@@ -268,12 +268,13 @@ public class CaptureTests
         await WpfHost.IdleAsync();
     }
 
-    private static Task ChooseMoveAsync(Context context)
+    private static async Task ChooseMoveAsync(Context context)
     {
         var screen = (MoveViewModel)context.Shell.CurrentScreen!;
+        await WaitUntilAsync(() => screen.KnownFolders.Count > 0);
         screen.SelectedKnownFolder = screen.KnownFolders.Single(f => f.Folder.Id == PcOptimizer.Core.Moving.KnownFolderId.Videos);
         screen.SelectedTarget = screen.Targets[0];
-        return WpfHost.IdleAsync();
+        await WpfHost.IdleAsync();
     }
 
     private static async Task PrepareMoveAsync(Context context)
@@ -366,6 +367,7 @@ public class CaptureTests
 
     private static async Task ToggleSpotifyAsync(Context context)
     {
+        await WaitUntilAsync(() => ((StartupViewModel)context.Shell.CurrentScreen!).Items.Any());
         ((StartupViewModel)context.Shell.CurrentScreen!).Items.Single(i => i.Name == "Spotify").IsOn = false;
         await WaitUntilAsync(() => context.Shell.HasDialog);
     }
