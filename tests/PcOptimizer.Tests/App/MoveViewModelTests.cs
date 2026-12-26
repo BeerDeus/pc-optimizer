@@ -153,6 +153,7 @@ public class MoveViewModelTests
         Assert.Equal((false, true, false), Actions(rows[FakeMoves.Deleting.Id]));
         Assert.Equal((false, false, false), Actions(rows[FakeMoves.Damaged.Id]));
         Assert.Equal("Images", rows[FakeMoves.Awaiting.Id].Name);
+        Assert.Equal("Musique", rows[FakeMoves.Deleting.Id].Name);
         Assert.False(rows[FakeMoves.Damaged.Id].CanShow);
         Assert.Contains("ne supprimez rien", rows[FakeMoves.Damaged.Id].Explanation, StringComparison.Ordinal);
 

@@ -48,7 +48,7 @@ internal sealed class FakeMoves : IMoveService, IGameDetector
         CopiedBytes = 17 * Go,
     };
 
-    public static MoveJob Deleting { get; } = Job(MoveStage.DeletingOriginals, @"C:\Users\Camille\Music", @"D:\Music", 5 * Go) with
+    public static MoveJob Deleting { get; } = Known(Job(MoveStage.DeletingOriginals, @"C:\Users\Camille\Music", @"D:\Music", 5 * Go), KnownFolderId.Music) with
     {
         CanResume = true,
         WasInterrupted = true,

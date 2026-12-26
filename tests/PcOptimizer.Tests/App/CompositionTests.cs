@@ -1,6 +1,7 @@
 using PcOptimizer.App.Composition;
 using PcOptimizer.App.Services;
 using PcOptimizer.App.Shell;
+using PcOptimizer.App.ViewModels;
 using PcOptimizer.Tests.App.Support;
 
 namespace PcOptimizer.Tests.App;
@@ -17,6 +18,15 @@ public class CompositionTests
         {
             Assert.True(property.GetValue(services) is not null, $"{property.Name} n'est pas construit.");
         }
+    }
+
+    [Fact]
+    public void L_historique_promis_par_les_recapitulatifs_existe()
+    {
+        // « Vous pourrez annuler depuis l'Historique » serait un mensonge si l'écran était masqué.
+        var recap = new RecapViewModel(Recaps.Reversible, new FakeServices());
+        Assert.Contains("Historique", recap.ReversibilityText, StringComparison.Ordinal);
+        Assert.True(FeatureSet.Delivered.Has(ScreenId.History));
     }
 
     [Fact]

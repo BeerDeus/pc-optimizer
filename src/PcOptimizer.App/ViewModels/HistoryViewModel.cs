@@ -180,10 +180,16 @@ public sealed partial class HistoryViewModel : ScreenViewModel
             entry.Date.ToLocalTime().ToString("HH:mm", French),
             outcome,
             tone,
-            entry.FreedBytes is > 0 ? $"{Format.Size(entry.FreedBytes)} libérés" : null,
+            FreedText(entry),
             canUndo,
             canUndo ? null : DescribeUndo(entry));
     }
+
+    /// <summary>Déjà dit dans la phrase : ne pas afficher deux fois la même mesure, ni deux arrondis différents.</summary>
+    private static string? FreedText(HistoryEntry entry) =>
+        entry.FreedBytes is > 0 && !entry.Summary.Contains("libéré", StringComparison.OrdinalIgnoreCase)
+            ? $"{Format.Size(entry.FreedBytes)} libérés"
+            : null;
 
     private static string? DescribeUndo(HistoryEntry entry) => entry switch
     {
