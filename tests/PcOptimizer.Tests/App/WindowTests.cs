@@ -68,6 +68,41 @@ public class WindowTests
     });
 
     [Fact]
+    public Task Fermer_pendant_un_deplacement_ne_l_annule_pas() => WithWindowAsync(async (window, shell) =>
+    {
+        var release = new TaskCompletionSource();
+        var cancelled = false;
+        var request = Recaps.Create(
+            new PcOptimizer.Core.Actions.ActionRecap { Title = "Déplacer", Description = "…" },
+            "Copier",
+            async (_, token) =>
+            {
+                token.Register(() => cancelled = true);
+                await release.Task;
+                throw new InvalidOperationException("fin du test");
+            }) with
+        {
+            InterruptionText = "Vous pourrez reprendre.",
+        };
+        _ = shell.ShowRecapAsync(request);
+        await WpfHost.IdleAsync();
+        shell.Dialog!.ConfirmCommand.Execute(null);
+        await WpfHost.IdleAsync();
+
+        window.Close();
+        Assert.True(window.IsLoaded);
+        await WpfHost.IdleAsync();
+        var button = Descendants<Button>(window).Single(b => b.IsVisible && b.Content as string == "Fermer quand même");
+        var closed = false;
+        window.Closed += (_, _) => closed = true;
+        ((IInvokeProvider)UIElementAutomationPeer.CreatePeerForElement(button).GetPattern(PatternInterface.Invoke)).Invoke();
+        await WpfHost.IdleAsync();
+        Assert.True(closed);
+        Assert.False(cancelled);
+        release.SetResult();
+    });
+
+    [Fact]
     public Task Le_recapitulatif_masque_le_reste_aux_lecteurs_d_ecran() => WithWindowAsync(async (window, shell) =>
     {
         var area = Find<BackgroundArea>(window);
@@ -109,6 +144,36 @@ public class WindowTests
             {
                 var name = UIElementAutomationPeer.CreatePeerForElement(control)?.GetName();
                 Assert.False(string.IsNullOrWhiteSpace(name), $"{screen.Title} : {control.GetType().Name} sans nom accessible.");
+            }
+        }
+    });
+
+    [Fact]
+    public Task Chaque_ligne_de_liste_se_lit_en_entier() => WithWindowAsync(async (window, shell) =>
+    {
+        foreach (var screen in FeatureSet.Delivered.Screens)
+        {
+            shell.Navigate(screen.Id);
+            await WpfHost.IdleAsync();
+            if (shell.CurrentScreen!.PrimaryAction is { Command: var command } && screen.Id is ScreenId.Diagnostic or ScreenId.DiskSpace)
+            {
+                command.Execute(null);
+                await Wait.UntilAsync(() => !shell.Operation.IsRunning);
+                await WpfHost.IdleAsync();
+            }
+
+            foreach (var tabs in Descendants<TabControl>(window).ToList().DefaultIfEmpty(null))
+            {
+                for (var i = 0; i < (tabs?.Items.Count ?? 1); i++)
+                {
+                    tabs?.SetCurrentValue(System.Windows.Controls.Primitives.Selector.SelectedIndexProperty, i);
+                    await WpfHost.IdleAsync();
+                    foreach (var item in Descendants<ListBoxItem>(window).Where(x => x.IsVisible))
+                    {
+                        var name = System.Windows.Automation.AutomationProperties.GetName(item);
+                        Assert.False(string.IsNullOrWhiteSpace(name) || name.Contains('{', StringComparison.Ordinal), $"{screen.Title} : ligne lue « {name} ».");
+                    }
+                }
             }
         }
     });

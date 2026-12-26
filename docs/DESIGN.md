@@ -33,7 +33,8 @@ Clés XAML `Brush.<Nom>` dans `Themes/Light.xaml` et `Themes/Dark.xaml`. Aucune 
 | RiskHigh / Soft | `#A8322B` / `#FAE6E3` | `#F39A90` / `#42221F` | « Risque élevé », blocage, panne |
 
 Contrastes vérifiés : tout texte ≥ 4,5:1 sur ses fonds, tout contour de contrôle ≥ 3:1.
-Si Windows est en contraste élevé, les brosses reprennent `SystemColors`.
+Si Windows est en contraste élevé, les brosses reprennent `SystemColors` : traits en `WindowText`, sélection entourée en `Highlight`, contrôles inactifs en `GrayText`.
+Clés d'appoint : `Separator`, `SoftBorder`, `SelectionBorder`, `DisabledText`, `DisabledBorder`.
 
 Treemap : 6 teintes sourdes `Brush.Tree1` à `Brush.Tree6`, du même ton que la palette, avec texte ≥ 4,5:1. Les fichiers directs du dossier sont en `Raised`.
 
@@ -83,7 +84,8 @@ Logo : un disque vu en plan dont un quart est détaché, vert sapin.
 └───────────────┴──────────────────────────────────────────────┘
 ```
 
-Navigation de 220 px, icône et texte, marque verticale de 3 px pour l'écran actif. Sous 1000 px de large, elle se réduit aux icônes avec infobulles.
+Navigation de 220 px, icône et texte, marque verticale de 3 px pour l'écran actif. Sous 1000 px de large, elle se réduit à 104 px : l'icône et, dessous, son nom en 11,5 px. Jamais l'icône seule.
+Les messages d'un écran (`Notice`) sont fixes sous l'en-tête : ils restent visibles si la page est défilée.
 **Un seul bouton principal par écran**, toujours en haut à droite de l'en-tête, qui change avec l'état (Analyser → Nettoyer la sélection → Terminé).
 
 ## Composants
@@ -94,12 +96,12 @@ Navigation de 220 px, icône et texte, marque verticale de 3 px pour l'écran ac
 | `Button.Secondary` | Contour ControlBorder, 36 px |
 | `Button.Quiet` | Texte Accent, sans fond |
 | `Button.Danger` | Contour et texte RiskHigh, uniquement dans un récapitulatif irréversible |
-| `DiskGauge` | Barre 14 px (28 px en version large), segments séparés par 2 px, légende en dessous. Accent = utilisé, RiskMedium sous 15 % libres, RiskHigh sous 5 % |
+| `DiskGauge` | Barre 14 px (28 px en version large) avec contour ControlBorder, segments séparés par 2 px, légende en dessous. Même teinte pour le même usage dans la jauge et la carte. Accent = utilisé, RiskMedium sous 15 % libres, RiskHigh sous 5 % |
 | `RiskBadge` | Pastille : icône + texte + couleur. Jamais la couleur seule |
 | `FindingCard` | Pastille d'impact, titre, explication, recommandation, « Voir les mesures » replié, bouton vers l'écran utile |
 | `Notice` | Bandeau Soft + icône + texte : information, avertissement, blocage |
 | `Details` | Expander « Détails techniques », replié par défaut |
-| `ProgressPanel` | Étape en clair, barre réelle (indéterminée seulement si la mesure est impossible), élément en cours, bouton Annuler toujours actif |
+| `ProgressPanel` | Étape en clair, barre réelle (indéterminée seulement si la mesure est impossible), élément en cours, bouton toujours actif : « Annuler » pour une lecture, « Arrêter » pour une action, avec ce que l'arrêt laisse derrière lui |
 | `RecapDialog` | Voir ci-dessous |
 | `EmptyState` | Une phrase qui explique et l'action pour remplir l'écran |
 

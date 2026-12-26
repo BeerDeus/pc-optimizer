@@ -20,6 +20,9 @@ public sealed class GaugeBar : FrameworkElement
     public static readonly DependencyProperty RailProperty = Register<Brush?>(nameof(Rail), null);
     public static readonly DependencyProperty UsedBrushProperty = Register<Brush?>(nameof(UsedBrush), null);
 
+    public static readonly DependencyProperty OutlineProperty = Register<Brush?>(nameof(Outline), null);
+    public static readonly DependencyProperty SeparatorProperty = Register<Brush?>(nameof(Separator), null);
+
     private static readonly DependencyProperty FillProperty = Register("Fill", 1d);
 
     private bool _hasPlayed;
@@ -61,6 +64,19 @@ public sealed class GaugeBar : FrameworkElement
         set => SetValue(UsedBrushProperty, value);
     }
 
+    /// <summary>Contour de la barre et de chaque part : la limite avec l'espace libre ne dépend pas de la teinte.</summary>
+    public Brush? Outline
+    {
+        get => (Brush?)GetValue(OutlineProperty);
+        set => SetValue(OutlineProperty, value);
+    }
+
+    public Brush? Separator
+    {
+        get => (Brush?)GetValue(SeparatorProperty);
+        set => SetValue(SeparatorProperty, value);
+    }
+
     /// <summary>Largeurs des segments, espaces exclus. Leur somme ne dépasse jamais la largeur disponible.</summary>
     internal static IReadOnlyList<double> Widths(IReadOnlyList<long> bytes, long total, double available)
     {
@@ -95,7 +111,9 @@ public sealed class GaugeBar : FrameworkElement
     protected override void OnRender(DrawingContext drawingContext)
     {
         var bounds = new Rect(RenderSize);
-        drawingContext.DrawRoundedRectangle(Rail, null, bounds, Radius, Radius);
+        var outline = new Pen(Outline, 1);
+        var frame = new Rect(0.5, 0.5, Math.Max(0, bounds.Width - 1), Math.Max(0, bounds.Height - 1));
+        drawingContext.DrawRoundedRectangle(Rail, outline, frame, Radius, Radius);
         if (Segments is not { Count: > 0 } segments || Total is not > 0 || bounds.Width <= 0)
         {
             return;
@@ -113,10 +131,15 @@ public sealed class GaugeBar : FrameworkElement
             }
 
             DrawSegment(drawingContext, segments[i].Tone, new Rect(x, 0, widths[i], bounds.Height));
-            x += widths[i] + Gap;
+            x += widths[i];
+            drawingContext.DrawRectangle(Separator, null, new Rect(x, 0, Gap, bounds.Height));
+            x += Gap;
         }
 
         drawingContext.Pop();
+
+        // Par-dessus les parts, dont les teintes claires se confondraient avec le fond.
+        drawingContext.DrawRoundedRectangle(null, outline, frame, Radius, Radius);
     }
 
     private static DependencyProperty Register<T>(string name, T defaultValue) => DependencyProperty.Register(

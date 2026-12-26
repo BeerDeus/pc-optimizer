@@ -59,6 +59,8 @@
     <Setter Property="Height" Value="14" />
     <Setter Property="Rail" Value="{DynamicResource Brush.Raised}" />
     <Setter Property="UsedBrush" Value="{DynamicResource Brush.Accent}" />
+    <Setter Property="Outline" Value="{DynamicResource Brush.ControlBorder}" />
+    <Setter Property="Separator" Value="{DynamicResource Brush.Separator}" />
     <Style.Triggers>
       <Trigger Property="Level" Value="Low">
         <Setter Property="UsedBrush" Value="{DynamicResource Brush.RiskMedium}" />
@@ -87,7 +89,7 @@
             </Grid.ColumnDefinitions>
             <StackPanel VerticalAlignment="Center">
               <DockPanel Margin="0,0,0,8">
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Bottom"
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"
                             Visibility="{Binding LevelText, Converter={StaticResource VisibleWhen}}">
                   <c:Icon x:Name="LevelIcon" Kind="Attention" Size="16" Margin="12,0,4,0" VerticalAlignment="Center"
                           Foreground="{DynamicResource Brush.RiskMedium}" />
@@ -136,6 +138,12 @@
               <Setter TargetName="LevelIcon" Property="Foreground" Value="{DynamicResource Brush.RiskHigh}" />
               <Setter TargetName="LevelLabel" Property="Foreground" Value="{DynamicResource Brush.RiskHigh}" />
             </DataTrigger>
+            <DataTrigger Binding="{Binding Model.IsFailing, RelativeSource={RelativeSource Self}}" Value="True">
+              <Setter TargetName="LevelIcon" Property="Kind" Value="Blocked" />
+              <Setter TargetName="LevelIcon" Property="Foreground" Value="{DynamicResource Brush.RiskHigh}" />
+              <Setter TargetName="LevelLabel" Property="Foreground" Value="{DynamicResource Brush.RiskHigh}" />
+              <Setter TargetName="Bar" Property="UsedBrush" Value="{DynamicResource Brush.RiskHigh}" />
+            </DataTrigger>
             <DataTrigger Binding="{Binding Model.IsKnown, RelativeSource={RelativeSource Self}}" Value="False">
               <Setter TargetName="Free" Property="FontSize" Value="17" />
               <Setter TargetName="Free" Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
@@ -168,7 +176,8 @@
                 <ColumnDefinition Width="Auto" />
               </Grid.ColumnDefinitions>
               <c:Icon Kind="{TemplateBinding c:Ui.Icon}" Size="22" Margin="0,7,12,7" VerticalAlignment="Top" Foreground="{TemplateBinding Foreground}" />
-              <WrapPanel Grid.Column="1" VerticalAlignment="Center">
+              <StackPanel Grid.Column="1" VerticalAlignment="Center">
+              <WrapPanel>
                 <TextBlock Style="{StaticResource Text.Body}" MaxWidth="680" Margin="0,7,16,7" VerticalAlignment="Center"
                            AutomationProperties.LiveSetting="Polite"
                            c:Ui.LiveText="{Binding Message.Text, RelativeSource={RelativeSource TemplatedParent}}" />
@@ -177,6 +186,19 @@
                         Command="{Binding Message.ActionCommand, RelativeSource={RelativeSource TemplatedParent}}"
                         Visibility="{Binding Message.ActionLabel, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource VisibleWhen}}" />
               </WrapPanel>
+                <ItemsControl ItemsSource="{Binding Message.Steps, RelativeSource={RelativeSource TemplatedParent}}" Focusable="False" AlternationCount="10" Margin="0,0,0,8"
+                              Visibility="{Binding Message.Steps, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource VisibleWhen}, FallbackValue=Collapsed}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <DockPanel Margin="0,0,0,4">
+                        <TextBlock Style="{StaticResource Text.BodyStrong}" Width="22" Tag="{Binding (ItemsControl.AlternationIndex), RelativeSource={RelativeSource AncestorType=ContentPresenter}}"
+                                   Text="{Binding Tag, RelativeSource={RelativeSource Self}, Converter={StaticResource OneBased}}" />
+                        <TextBlock Style="{StaticResource Text.Body}" MaxWidth="660" HorizontalAlignment="Left" Text="{Binding Mode=OneWay}" />
+                      </DockPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
               <Button Grid.Column="2" Style="{StaticResource Button.Quiet}" c:Ui.Icon="Close" Padding="9,6" VerticalAlignment="Top"
                       AutomationProperties.Name="Fermer ce message" ToolTip="Fermer ce message" Foreground="{DynamicResource Brush.TextSecondary}"
                       Command="{Binding Message.DismissCommand, RelativeSource={RelativeSource TemplatedParent}}"
@@ -282,7 +304,7 @@
                            AutomationProperties.Name="{Binding Title}" AutomationProperties.HelpText="{Binding Message}" />
             </StackPanel>
             <Button x:Name="PART_Cancel" Grid.Column="1" Margin="24,0,0,0" VerticalAlignment="Center" MinWidth="104"
-                    Content="Annuler" Command="{Binding CancelCommand}" />
+                    Content="{TemplateBinding CancelLabel}" Command="{Binding CancelCommand}" />
           </Grid>
         </ControlTemplate>
       </Setter.Value>
@@ -323,13 +345,14 @@
       <Grid>
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="*" />
-          <ColumnDefinition Width="Auto" MaxWidth="240" />
+          <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
         <StackPanel>
           <TextBlock Style="{StaticResource Text.Body}" Text="{Binding Label}" />
           <c:RiskBadge x:Name="Risk" Risk="{Binding Risk}" Margin="0,4,0,0" />
         </StackPanel>
-        <TextBlock Grid.Column="1" Style="{StaticResource Text.BodyStrong}" Margin="24,0,0,0" TextAlignment="Right" Text="{Binding Value}" />
+        <!-- Largeur bornée ici et non sur la colonne, qui couperait le texte au lieu de le renvoyer à la ligne. -->
+        <TextBlock Grid.Column="1" Style="{StaticResource Text.BodyStrong}" Margin="24,0,0,0" MaxWidth="330" TextAlignment="Right" Text="{Binding Value}" />
       </Grid>
     </Border>
     <DataTemplate.Triggers>
@@ -363,6 +386,24 @@
     </StackPanel>
   </DataTemplate>
 
+  <Style x:Key="List.Issues" TargetType="ListBox" BasedOn="{StaticResource {x:Type ListBox}}">
+    <Setter Property="ItemTemplate" Value="{StaticResource Recap.Issue}" />
+    <Setter Property="ItemContainerStyle">
+      <Setter.Value>
+        <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+          <Setter Property="AutomationProperties.Name">
+            <Setter.Value>
+              <MultiBinding StringFormat="{}{0}. {1}">
+                <Binding Path="Item" />
+                <Binding Path="Reason" />
+              </MultiBinding>
+            </Setter.Value>
+          </Setter>
+        </Style>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
   <Style TargetType="c:RecapDialog">
     <Setter Property="Template">
       <Setter.Value>
@@ -376,8 +417,12 @@
                 <!-- Pied : toujours visible, même si le récapitulatif défile. -->
                 <Border x:Name="Footer" DockPanel.Dock="Bottom" Padding="28,16,28,20" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Brush.Border}">
                   <StackPanel>
-                    <TextBlock Style="{StaticResource Text.Caption}" TextAlignment="Right" Margin="0,0,0,10"
-                               Text="Pour continuer, cochez « J'ai compris que c'est définitif » à la fin du texte."
+                    <DockPanel x:Name="More" HorizontalAlignment="Right" Margin="0,0,0,10" Visibility="Collapsed">
+                      <c:Icon Kind="ChevronDown" Size="16" Margin="0,1,6,0" Foreground="{DynamicResource Brush.Accent}" />
+                      <TextBlock Style="{StaticResource Text.Caption}" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Text}" Text="Faites défiler pour lire la suite avant de décider." />
+                    </DockPanel>
+                    <TextBlock x:Name="Reminder" Style="{StaticResource Text.Caption}" TextAlignment="Right" Margin="0,0,0,10"
+                               Text="Pour continuer, cochez « J'ai compris que c'est définitif »."
                                Visibility="{Binding MissesAcknowledgement, Converter={StaticResource VisibleWhen}}" />
                     <WrapPanel HorizontalAlignment="Right">
                       <Button x:Name="PART_Cancel" MinWidth="120" MinHeight="48" Content="{Binding CancelLabel}" Command="{Binding CloseCommand}" />
@@ -392,12 +437,13 @@
                           Command="{Binding CloseCommand}" />
                 </Border>
 
-                <ScrollViewer Style="{StaticResource ScrollViewer.Page}">
+                <ScrollViewer x:Name="PART_Body" Style="{StaticResource ScrollViewer.Page}">
                   <Grid Margin="28,24">
                     <StackPanel x:Name="Review">
-                      <c:RiskBadge Risk="{Binding Recap.Risk, FallbackValue=None}" Margin="0,0,0,12" />
+                      <c:RiskBadge Risk="{Binding Recap.Risk, FallbackValue=None}" Margin="0,0,0,12" Visibility="{Binding IsBlocked, Converter={StaticResource HiddenWhen}}" />
                       <TextBlock Style="{StaticResource Text.Title}" Text="{Binding Recap.Title}" />
                       <TextBlock Style="{StaticResource Text.Body}" Margin="0,6,0,0" Text="{Binding Recap.Description}" />
+                      <c:DiskGauge Margin="0,20,0,4" Model="{Binding Gauge}" Visibility="{Binding Gauge, Converter={StaticResource VisibleWhen}}" />
                       <ItemsControl ItemsSource="{Binding Recap.Lines}" ItemTemplate="{StaticResource Recap.Line}" Focusable="False" Margin="0,16,0,0" />
                       <Border Style="{StaticResource RowSeparator}" Padding="0,10" Visibility="{Binding GainText, Converter={StaticResource VisibleWhen}}">
                         <DockPanel>
@@ -406,7 +452,7 @@
                           <TextBlock Style="{StaticResource Text.BodyStrong}" VerticalAlignment="Center" Text="Espace récupéré, estimation" />
                         </DockPanel>
                       </Border>
-                      <Border Style="{StaticResource RowSeparator}" Padding="0,12,0,4">
+                      <Border Style="{StaticResource RowSeparator}" Padding="0,12,0,4" Visibility="{Binding IsBlocked, Converter={StaticResource HiddenWhen}}">
                         <DockPanel>
                           <c:Icon x:Name="ReversibilityIcon" Kind="Undo" Margin="0,0,10,0" VerticalAlignment="Top" Foreground="{DynamicResource Brush.RiskNone}" />
                           <TextBlock x:Name="ReversibilityLabel" Style="{StaticResource Recap.IconText}" FontWeight="SemiBold" Text="{Binding ReversibilityText}" />
@@ -430,13 +476,20 @@
 
                     <StackPanel x:Name="Running" Visibility="Collapsed">
                       <TextBlock Style="{StaticResource Text.Title}" Text="{Binding Recap.Title}" Margin="0,0,0,20" />
-                      <c:ProgressPanel x:Name="PART_Progress" Operation="{Binding Operation}" />
+                      <c:ProgressPanel x:Name="PART_Progress" Operation="{Binding Operation}" CancelLabel="{Binding StopLabel, FallbackValue=Arrêter}" />
+                      <TextBlock Style="{StaticResource Text.BodySecondary}" Margin="0,16,0,0" Text="{Binding StopText}"
+                                 Visibility="{Binding StopText, Converter={StaticResource VisibleWhen}}" />
                       <TextBlock Style="{StaticResource Text.BodySecondary}" Margin="0,16,0,0" AutomationProperties.LiveSetting="Assertive"
                                  c:Ui.LiveText="{Binding ClosingHint, RelativeSource={RelativeSource TemplatedParent}}"
                                  Visibility="{Binding ClosingHint, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource VisibleWhen}}" />
+                      <StackPanel Visibility="{Binding ClosingHint, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource VisibleWhen}}">
+                        <Button x:Name="PART_CloseAnyway" HorizontalAlignment="Left" Margin="0,12,0,0" Content="Fermer quand même"
+                                Visibility="{Binding InterruptionText, Converter={StaticResource VisibleWhen}}" />
+                      </StackPanel>
                     </StackPanel>
 
                     <StackPanel x:Name="Finished" Visibility="Collapsed">
+                      <c:Badge Margin="0,0,0,12" Text="{Binding OutcomeText}" Tone="{Binding OutcomeTone}" />
                       <TextBlock Style="{StaticResource Text.Title}" Text="{Binding Report.Title}" />
                       <TextBlock Style="{StaticResource Text.Body}" Margin="0,6,0,0" AutomationProperties.LiveSetting="Polite"
                                  c:Ui.LiveText="{Binding Report.Summary}" />
@@ -454,7 +507,7 @@
                       </Border>
                       <StackPanel Visibility="{Binding Report.Issues, Converter={StaticResource VisibleWhen}, FallbackValue=Collapsed}" Margin="0,8,0,0">
                         <TextBlock Style="{StaticResource Text.BodyStrong}" Text="Éléments ignorés" Margin="0,0,0,8" />
-                        <ListBox ItemsSource="{Binding Report.Issues}" ItemTemplate="{StaticResource Recap.Issue}" MaxHeight="220"
+                        <ListBox Style="{StaticResource List.Issues}" ItemsSource="{Binding Report.Issues}"  MaxHeight="220"
                                  AutomationProperties.Name="Éléments ignorés" />
                       </StackPanel>
                     </StackPanel>
@@ -470,6 +523,10 @@
             </Border>
           </Grid>
           <ControlTemplate.Triggers>
+            <Trigger Property="HasMoreBelow" Value="True">
+              <Setter TargetName="More" Property="Visibility" Value="Visible" />
+              <Setter TargetName="Reminder" Property="Visibility" Value="Collapsed" />
+            </Trigger>
             <DataTrigger Binding="{Binding Model.Recap.Reversibility, RelativeSource={RelativeSource Self}}" Value="Regenerated">
               <Setter TargetName="ReversibilityIcon" Property="Kind" Value="Refresh" />
               <Setter TargetName="ReversibilityIcon" Property="Foreground" Value="{DynamicResource Brush.RiskLow}" />

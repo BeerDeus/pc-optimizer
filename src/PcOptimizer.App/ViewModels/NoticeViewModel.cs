@@ -26,6 +26,9 @@ public sealed class NoticeViewModel
 
     public string Text { get; }
 
+    /// <summary>Marche à suivre, numérotée sous le texte.</summary>
+    public IReadOnlyList<string> Steps { get; init; } = [];
+
     public string? ActionLabel { get; }
 
     public IRelayCommand? ActionCommand { get; }

@@ -17,10 +17,12 @@ namespace PcOptimizer.App.Controls;
 /// </summary>
 public sealed class Treemap : FrameworkElement
 {
-    private const int ToneCount = 6;
     private const double TextMargin = 8;
     private const double MinTextWidth = 44;
     private const double MinTextHeight = 24;
+
+    /// <summary>Largeur sous laquelle un nom coupé est illisible.</summary>
+    private const double MinTrimmedWidth = 84;
     private static readonly CultureInfo French = CultureInfo.GetCultureInfo("fr-FR");
 
     public static readonly DependencyProperty FolderProperty = DependencyProperty.Register(
@@ -51,7 +53,6 @@ public sealed class Treemap : FrameworkElement
 
     private readonly ToolTip _toolTip = new();
     private IReadOnlyList<TreemapTile> _tiles = [];
-    private Dictionary<FolderNode, int> _tones = [];
     private TreemapTile? _hovered;
 
     public Treemap()
@@ -292,13 +293,6 @@ public sealed class Treemap : FrameworkElement
                 .Where(t => t.Depth == 0 || !t.IsOwnFiles || t.Folder.Children.Exists(c => c.SizeOnDisk > 0))]
             : [];
 
-        // Une teinte par élément du premier niveau, reprise par son contenu.
-        _tones = [];
-        foreach (var tile in _tiles.Where(t => t.Depth == 0 && !t.IsOthers && !t.IsOwnFiles))
-        {
-            _tones[tile.Folder] = (_tones.Count % ToneCount) + 1;
-        }
-
         InvalidateVisual();
     }
 
@@ -313,19 +307,6 @@ public sealed class Treemap : FrameworkElement
 
     private TreemapTile? HitTile(Point point) => _tiles.LastOrDefault(t => Contains(t.Bounds, point));
 
-    private int ToneOf(FolderNode folder)
-    {
-        for (var node = folder; node is not null && node != Folder; node = node.Parent)
-        {
-            if (_tones.TryGetValue(node, out var tone))
-            {
-                return tone;
-            }
-        }
-
-        return 0;
-    }
-
     private void DrawTile(DrawingContext context, TreemapTile tile, double scale)
     {
         var rect = new Rect(tile.Bounds.X, tile.Bounds.Y, tile.Bounds.Width, tile.Bounds.Height);
@@ -335,8 +316,8 @@ public sealed class Treemap : FrameworkElement
         }
 
         var inner = new Rect(rect.X + 0.5, rect.Y + 0.5, rect.Width - 1, rect.Height - 1);
-        var tone = tile is { IsOthers: true, Depth: 0 } or { IsOwnFiles: true, Depth: 0 } ? 0 : ToneOf(tile.Folder);
-        var brush = tone == 0 ? NeutralBrush : TryFindResource("Brush.Tree" + tone.ToString(CultureInfo.InvariantCulture)) as Brush;
+        var isGroup = tile.Depth == 0 && (tile.IsOthers || tile.IsOwnFiles);
+        var brush = isGroup ? NeutralBrush : TryFindResource("Brush." + DiskUsage.Of(tile.Folder).Tone) as Brush;
         context.DrawRoundedRectangle(brush, new Pen(GapBrush, 1), inner, 3, 3);
         if (rect.Width < MinTextWidth || rect.Height < MinTextHeight)
         {
@@ -344,7 +325,18 @@ public sealed class Treemap : FrameworkElement
         }
 
         var width = rect.Width - (2 * TextMargin);
-        var name = Text(NameOf(tile), tile.Depth == 0 ? 13 : 12, FontWeights.SemiBold, Foreground, width, scale);
+        var name = Text(NameOf(tile), tile.Depth == 0 ? 13 : 12, FontWeights.SemiBold, Foreground, double.PositiveInfinity, scale);
+        if (name.Width > width)
+        {
+            if (width < MinTrimmedWidth)
+            {
+                // « Pro… » n'apprend rien : l'infobulle et la liste donnent le nom entier.
+                return;
+            }
+
+            name.MaxTextWidth = width;
+        }
+
         var isDetailed = HasContent(tile);
         var size = Text(Format.Size(tile.SizeOnDisk), 12, FontWeights.Normal, SecondaryForeground ?? Foreground, width, scale);
         context.PushClip(new RectangleGeometry(inner));
@@ -382,7 +374,7 @@ public sealed class Treemap : FrameworkElement
             brush,
             scale)
         {
-            MaxTextWidth = Math.Max(1, maxWidth),
+            MaxTextWidth = double.IsInfinity(maxWidth) ? 0 : Math.Max(1, maxWidth),
             MaxLineCount = 1,
             Trimming = TextTrimming.CharacterEllipsis,
         };

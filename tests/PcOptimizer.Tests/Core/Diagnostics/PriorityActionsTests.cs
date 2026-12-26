@@ -37,7 +37,7 @@ public class PriorityActionsTests
     public void Sans_analyse_le_gain_est_a_mesurer()
     {
         var action = Assert.Single(Build(Healthy() with { Volumes = [SystemVolume(4, 476)] }));
-        Assert.Equal((null, "gain à mesurer", SuggestedScreen.Cleanup), (action.EstimatedGainBytes, action.GainText, action.Screen));
+        Assert.Equal((null, "Gain à mesurer", SuggestedScreen.Cleanup), (action.EstimatedGainBytes, action.GainText, action.Screen));
         Assert.Equal("Libérer de la place sur C:", action.Title);
     }
 
@@ -50,7 +50,7 @@ public class PriorityActionsTests
             Category(null, availability: CategoryAvailability.SizeUnknown), Category(9, availability: CategoryAvailability.Blocked),
         ]));
         Assert.Equal((long)(4 * Go) + (long)(0.1 * Go), action.EstimatedGainBytes);
-        Assert.Equal("environ 4,1\u00A0Go", action.GainText);
+        Assert.Equal("Gain estimé : environ 4,1\u00A0Go", action.GainText);
     }
 
     [Fact]

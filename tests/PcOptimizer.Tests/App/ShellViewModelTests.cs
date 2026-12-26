@@ -38,6 +38,7 @@ public class ShellViewModelTests
         Assert.Equal([ScreenId.Home, ScreenId.Settings], shell.Screens.Select(s => s.Id));
         shell.NavigateByNumberCommand.Execute("2");
         shell.Navigate(ScreenId.Cleanup);
+        Assert.False(shell.CanNavigate(ScreenId.Cleanup));
         Assert.IsType<HomeViewModel>(shell.CurrentScreen);
     }
 

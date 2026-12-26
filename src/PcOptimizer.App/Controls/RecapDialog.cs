@@ -15,11 +15,15 @@ namespace PcOptimizer.App.Controls;
 [TemplatePart(Name = CancelPart, Type = typeof(Button))]
 [TemplatePart(Name = ClosePart, Type = typeof(Button))]
 [TemplatePart(Name = ProgressPart, Type = typeof(ProgressPanel))]
+[TemplatePart(Name = BodyPart, Type = typeof(ScrollViewer))]
+[TemplatePart(Name = CloseAnywayPart, Type = typeof(Button))]
 public sealed class RecapDialog : Control
 {
     private const string CancelPart = "PART_Cancel";
     private const string ClosePart = "PART_Close";
     private const string ProgressPart = "PART_Progress";
+    private const string BodyPart = "PART_Body";
+    private const string CloseAnywayPart = "PART_CloseAnyway";
 
     public static readonly DependencyProperty ModelProperty = DependencyProperty.Register(
         nameof(Model), typeof(RecapViewModel), typeof(RecapDialog), new PropertyMetadata(null, OnModelChanged));
@@ -42,6 +46,14 @@ public sealed class RecapDialog : Control
             typeof(RecapDialog), new FrameworkPropertyMetadata(KeyboardNavigationMode.Contained));
     }
 
+    private static readonly DependencyPropertyKey HasMoreBelowKey = DependencyProperty.RegisterReadOnly(
+        nameof(HasMoreBelow), typeof(bool), typeof(RecapDialog), new PropertyMetadata(false));
+
+    public static readonly DependencyProperty HasMoreBelowProperty = HasMoreBelowKey.DependencyProperty;
+
+    /// <summary>Une partie du récapitulatif reste à lire plus bas : le pied le signale.</summary>
+    public bool HasMoreBelow => (bool)GetValue(HasMoreBelowProperty);
+
     /// <summary><c>null</c> = panneau fermé.</summary>
     public RecapViewModel? Model
     {
@@ -52,8 +64,26 @@ public sealed class RecapDialog : Control
     /// <summary>Affiché si l'utilisateur essaie de fermer la fenêtre pendant l'action.</summary>
     public string? ClosingHint => (string?)GetValue(ClosingHintProperty);
 
-    public void ExplainWhyWindowStaysOpen() =>
-        SetValue(ClosingHintKey, "Une action est en cours. Annulez-la ou attendez la fin avant de fermer l'application.");
+    /// <summary>L'utilisateur ferme malgré l'action en cours. L'action n'est pas annulée : elle reprendra à la prochaine ouverture.</summary>
+    public event EventHandler? CloseAnyway;
+
+    public void ExplainWhyWindowStaysOpen() => SetValue(
+        ClosingHintKey,
+        "Une action est en cours. " + (Model?.InterruptionText ?? "Annulez-la ou attendez la fin avant de fermer l'application."));
+
+    public override void OnApplyTemplate()
+    {
+        base.OnApplyTemplate();
+        if (GetTemplateChild(BodyPart) is ScrollViewer body)
+        {
+            body.ScrollChanged += (_, _) => SetValue(HasMoreBelowKey, body.ScrollableHeight - body.VerticalOffset > 8);
+        }
+
+        if (GetTemplateChild(CloseAnywayPart) is Button button)
+        {
+            button.Click += (_, _) => CloseAnyway?.Invoke(this, EventArgs.Empty);
+        }
+    }
 
     protected override AutomationPeer OnCreateAutomationPeer() => new RecapDialogPeer(this);
 

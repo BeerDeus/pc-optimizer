@@ -5,21 +5,13 @@ using PcOptimizer.App.Shell;
 using PcOptimizer.Core.Diagnostics;
 using PcOptimizer.Core.Elevation;
 using PcOptimizer.Core.Logging;
+using PcOptimizer.Core.Moving;
 
 namespace PcOptimizer.App.ViewModels;
 
 /// <param name="Rank">Position affichée : l'ordre a un sens.</param>
 /// <param name="OpenLabel"><c>null</c> = pas de bouton (écran non livré ou action hors de l'application).</param>
-public sealed record PriorityActionItem(int Rank, SuggestedAction Action, string? OpenLabel)
-{
-    /// <summary>« Gain estimé : environ 4,1 Go » ou « Gain à mesurer ».</summary>
-    public string? GainText => Action.GainText switch
-    {
-        null or "" => null,
-        var text when text.StartsWith("gain", StringComparison.OrdinalIgnoreCase) => "G" + text[1..],
-        var text => $"Gain estimé : {text}",
-    };
-}
+public sealed record PriorityActionItem(int Rank, SuggestedAction Action, string? OpenLabel);
 
 public sealed partial class HomeViewModel : ScreenViewModel
 {
@@ -29,6 +21,7 @@ public sealed partial class HomeViewModel : ScreenViewModel
     private readonly IPriorityActionProvider _priorities;
     private readonly DiagnosticSession _session;
     private readonly INavigationService _navigation;
+    private readonly IMoveService _moves;
     private readonly ILocalLog _log;
     private StorageSnapshot? _inventory;
     private bool _hasReadDisks;
@@ -39,6 +32,7 @@ public sealed partial class HomeViewModel : ScreenViewModel
         DiagnosticSession session,
         INavigationService navigation,
         IElevatedClient elevated,
+        IMoveService moves,
         ILocalLog log)
     {
         IsElevated = elevated.IsElevated;
@@ -46,6 +40,7 @@ public sealed partial class HomeViewModel : ScreenViewModel
         _priorities = priorities;
         _session = session;
         _navigation = navigation;
+        _moves = moves;
         _log = log;
         _session.Changed += (_, _) => ShowResult();
         _session.Operations.PropertyChanged += (_, e) =>
@@ -89,6 +84,10 @@ public sealed partial class HomeViewModel : ScreenViewModel
     [ObservableProperty]
     public partial NoticeViewModel? DiskAlert { get; private set; }
 
+    /// <summary>Déplacement interrompu ou en attente : signalé dès l'ouverture, sinon il serait oublié.</summary>
+    [ObservableProperty]
+    public partial NoticeViewModel? MoveAlert { get; private set; }
+
     [ObservableProperty]
     public partial bool IsAnalyzed { get; private set; }
 
@@ -98,9 +97,14 @@ public sealed partial class HomeViewModel : ScreenViewModel
 
     public bool HasActions => Actions.Count > 0;
 
+    /// <summary>« Priorité » contredirait « Votre PC va bien ».</summary>
+    [ObservableProperty]
+    public partial string ActionsTitle { get; private set; } = "À faire en priorité";
+
     /// <summary>Relit les disques à chaque affichage : l'espace libre a pu changer.</summary>
     public override async Task ActivateAsync()
     {
+        await ReadOpenMovesAsync();
         try
         {
             var inventory = await _storage.ReadAsync(CancellationToken.None);
@@ -115,6 +119,43 @@ public sealed partial class HomeViewModel : ScreenViewModel
                 ShowStateWithoutAnalysis();
             }
         }
+    }
+
+    private async Task ReadOpenMovesAsync()
+    {
+        if (!_navigation.CanNavigate(ScreenId.Move))
+        {
+            return;
+        }
+
+        try
+        {
+            var jobs = await _moves.ListOpenJobsAsync(CancellationToken.None);
+            MoveAlert = Describe(jobs) is var (kind, text) ? new NoticeViewModel(kind, text, "Voir le déplacement", () => _navigation.Navigate(ScreenId.Move)) : null;
+        }
+        catch (Exception e)
+        {
+            _log.Error("Lecture des déplacements en cours", e);
+            MoveAlert = new NoticeViewModel(
+                NoticeKind.Warning, "Les déplacements en cours n'ont pas pu être lus. Aucun fichier n'a été touché.", "Voir le déplacement", () => _navigation.Navigate(ScreenId.Move));
+        }
+    }
+
+    private static (NoticeKind Kind, string Text)? Describe(IReadOnlyList<MoveJob> jobs)
+    {
+        if (jobs.Any(j => j.Problem is not null))
+        {
+            return (NoticeKind.Warning, "Un déplacement doit être vérifié. Ne supprimez rien avant d'avoir lu l'explication.");
+        }
+
+        if (jobs.Any(j => j.WasInterrupted))
+        {
+            return (NoticeKind.Warning, "Un déplacement a été interrompu. Aucun fichier n'est perdu : vous pouvez le reprendre ou revenir en arrière.");
+        }
+
+        return jobs.Any(j => j.Stage == MoveStage.AwaitingConfirmation)
+            ? (NoticeKind.Information, "Un déplacement attend votre confirmation. Tant que vous ne confirmez pas, la place n'est pas libérée.")
+            : null;
     }
 
     [RelayCommand]
@@ -158,7 +199,7 @@ public sealed partial class HomeViewModel : ScreenViewModel
             .Where(v => v.Kind is VolumeKind.Fixed or VolumeKind.Removable or VolumeKind.Unknown && (v.IsSystem || v.TotalBytes is > 0))
             .OrderByDescending(v => v.IsSystem)
             .ThenBy(v => v.Root, StringComparer.OrdinalIgnoreCase)
-            .Select(GaugeModel.FromVolume)
+            .Select(v => GaugeModel.FromVolume(v, inventory.HealthOf(v) == HealthState.Unhealthy))
             .ToList();
 
         // Jauges identiques : ne pas les remplacer, pour ne pas rejouer leur animation.
@@ -168,10 +209,7 @@ public sealed partial class HomeViewModel : ScreenViewModel
         }
 
         GaugesMessage = gauges.Count == 0 ? "Aucun disque n'a pu être lu." : null;
-        var failing = inventory.Disks.Where(d => d.Health.State == HealthState.Unhealthy).ToList();
-        DiskAlert = failing.Count == 0
-            ? null
-            : new NoticeViewModel(NoticeKind.Blocking, DiagnosticTexts.UnhealthyDiskWarning([.. failing.SelectMany(d => d.DriveLetters)]));
+        DiskAlert = DiagnosticTexts.DiskFailureNotice(inventory.Disks);
         if (!IsAnalyzed)
         {
             ShowStateWithoutAnalysis();
@@ -184,6 +222,8 @@ public sealed partial class HomeViewModel : ScreenViewModel
         Headline = StateBeforeAnalysis(_inventory);
         Summary = _session.Operations.IsRunning
             ? "Analyse en cours. Vous pouvez continuer à utiliser votre PC : rien n'est modifié."
+            : DiskAlert is not null
+                ? "Ne lancez rien d'autre avant d'avoir copié vos fichiers. L'analyse reste possible : elle lit des informations, elle ne modifie rien."
             : "Lancez l'analyse pour savoir ce qui ralentit votre PC. Elle lit des informations, elle ne modifie rien.";
     }
 
@@ -219,6 +259,7 @@ public sealed partial class HomeViewModel : ScreenViewModel
         IsAnalyzed = true;
         Headline = latest.Verdict.Headline;
         Summary = latest.Verdict.Summary;
+        ActionsTitle = latest.Verdict.State == OverallState.Good ? "Si vous avez un moment" : "À faire en priorité";
         Actions =
         [
             .. _priorities.GetActions(latest.Snapshot, latest.Verdict)

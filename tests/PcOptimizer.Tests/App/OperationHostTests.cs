@@ -61,7 +61,7 @@ public class OperationHostTests
         });
         host.CancelCommand.Execute(null);
         Assert.True(host.IsRunning);
-        Assert.Equal("Annulation en cours…", host.Message);
+        Assert.Equal("Arrêt en cours…", host.Message);
         Assert.False(host.CancelCommand.CanExecute(null));
         stop.SetResult();
         Assert.Equal(OperationStatus.Cancelled, (await run).Status);

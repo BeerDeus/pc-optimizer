@@ -146,11 +146,11 @@ public sealed class CleanupService : ICleanupService
         var content = plan.Consume();
 
         // Le jeton n'est pas passé à Task.Run : une fois lancé, le nettoyage rend toujours un compte rendu.
-        return Task.Run(() => ExecuteAsync(plan.Recap.Title, content, progress, cancellationToken), CancellationToken.None);
+        return Task.Run(() => ExecuteAsync(content, progress, cancellationToken), CancellationToken.None);
     }
 
     private async Task<ExecutionReport> ExecuteAsync(
-        string title, CleanupPlan plan, IProgress<OperationProgress>? progress, CancellationToken cancellationToken)
+        CleanupPlan plan, IProgress<OperationProgress>? progress, CancellationToken cancellationToken)
     {
         var startedAt = _services.Time.GetUtcNow();
         var freeBefore = await ReadFreeSpaceAsync().ConfigureAwait(false);
@@ -191,7 +191,7 @@ public sealed class CleanupService : ICleanupService
 
         progress?.Report(new(null, "Vérification"));
         var freeAfter = await ReadFreeSpaceAsync().ConfigureAwait(false);
-        var report = BuildReport(title, startedAt, results, restorePointMessage, freeBefore, freeAfter);
+        var report = BuildReport(startedAt, results, restorePointMessage, freeBefore, freeAfter);
         return HistoryRecorder.Record(_services.History, report, HistoryKind.Cleanup, null, freeBefore, freeAfter);
     }
 
@@ -336,8 +336,8 @@ public sealed class CleanupService : ICleanupService
     {
         var names = string.Join(" et ", open.Select(b => b.Definition.Name));
         return open.Count > 1
-            ? $"{names} sont ouverts, parfois en arrière-plan : fermez-les pour vider leur cache."
-            : $"{names} est ouvert, parfois en arrière-plan : fermez-le pour vider son cache.";
+            ? $"{names} sont ouverts, parfois en arrière-plan : leur cache n'est pas compté et sera laissé en place. Fermez-les pour le vider."
+            : $"{names} est ouvert, parfois en arrière-plan : son cache n'est pas compté et sera laissé en place. Fermez-le pour le vider.";
     }
 
     /// <summary>Une ligne par catégorie ; pour la Corbeille, une par disque.</summary>
@@ -560,8 +560,16 @@ public sealed class CleanupService : ICleanupService
             _services.RecycleBin.Query().FirstOrDefault(u => WindowsPath.AreEqual(u.Root, root));
     }
 
+    /// <summary>L'issue se lit dans le titre, y compris plus tard dans l'historique.</summary>
+    private static string ResultTitle(ActionOutcome outcome, long? freed, int processed) => outcome switch
+    {
+        ActionOutcome.Succeeded => "Nettoyage terminé",
+        ActionOutcome.Partial => "Nettoyage terminé en partie",
+        _ when freed is > 0 || processed > 0 => "Nettoyage interrompu",
+        _ => "Rien n'a été supprimé",
+    };
+
     private ExecutionReport BuildReport(
-        string title,
         DateTimeOffset startedAt,
         List<CategoryResult> results,
         string? restorePointMessage,
@@ -596,7 +604,7 @@ public sealed class CleanupService : ICleanupService
 
         return new()
         {
-            Title = title,
+            Title = ResultTitle(outcome, freed, categories.Sum(r => r.Processed)),
             Outcome = outcome,
             Summary = string.Join(" ", summary),
             FreedBytes = freed,
@@ -629,7 +637,7 @@ public sealed class CleanupService : ICleanupService
         var drive = SystemRoot.TrimEnd('\\');
         var space = freeBefore is not null && freeAfter is not null
             && freeBefore.TryGetValue(SystemRoot, out var before) && freeAfter.TryGetValue(SystemRoot, out var after)
-            ? $" Espace libre sur {drive} : {Format.Size(before)} avant, {Format.Size(after)} après."
+            ? $" Le disque {drive} avait {Format.Size(before)} libres avant, {Format.Size(after)} après."
             : string.Empty;
         if (categories.Exists(r => !r.IsDone))
         {

@@ -57,13 +57,13 @@ public sealed partial class CleanupRow : ObservableObject
     {
         Reversibility.Regenerated => "Se recrée tout seul",
         Reversibility.Reversible => "Annulable",
-        _ => "Définitif",
+        _ => "Définitif : impossible à annuler",
     };
 
     public bool IsIrreversible => Category.Reversibility == Reversibility.Irreversible;
 
     public string? Note => NeedsMeasure
-        ? "À mesurer en administrateur avant de pouvoir la choisir : elle peut contenir d'anciens fichiers personnels."
+        ? "À mesurer d'abord, avec l'accord de Windows, pour pouvoir la choisir : elle peut contenir d'anciens fichiers personnels."
         : Analysis.Note;
 
     /// <summary>Fichiers personnels trouvés dans Windows.old : mis en évidence, car leur suppression serait une perte réelle.</summary>
@@ -206,7 +206,7 @@ public sealed partial class CleanupViewModel : ScreenViewModel
     {
         Notice = null;
         var current = Rows.Select(r => r.Analysis).ToList();
-        await RunAnalysisAsync("Mesure en administrateur", (progress, token) => _cleanup.AnalyzeElevatedAsync(current, progress, token), keepSelection: true);
+        await RunAnalysisAsync("Mesure avec l'accord de Windows", (progress, token) => _cleanup.AnalyzeElevatedAsync(current, progress, token), keepSelection: true);
     }
 
     [RelayCommand(CanExecute = nameof(IsIdle))]
@@ -277,7 +277,10 @@ public sealed partial class CleanupViewModel : ScreenViewModel
             gain is > 0 ? $"Supprimer {Format.Size(gain)}" : "Nettoyer",
             _cleanup.ExecuteAsync,
             restorePoint,
-            (value, cancellation) => SimulateAsync(selected, value, cancellation));
+            (value, cancellation) => SimulateAsync(selected, value, cancellation)) with
+        {
+            StopText = "Vous pouvez arrêter à tout moment. Ce qui est déjà supprimé ne reviendra pas.",
+        };
     }
 
     private async Task RunAnalysisAsync(
@@ -332,8 +335,9 @@ public sealed partial class CleanupViewModel : ScreenViewModel
         var hasUnknown = selected.Exists(r => r.Analysis.EstimatedBytes is null);
         SelectionText = selected.Count == 0
             ? "Aucune catégorie cochée"
-            : $"{DiagnosticTexts.Plural(selected.Count, "catégorie cochée", "catégories cochées")}, environ {Format.Size(known)}"
-              + (hasUnknown ? ", plus une taille inconnue" : string.Empty);
+            : DiagnosticTexts.Plural(selected.Count, "catégorie cochée", "catégories cochées")
+              + (known > 0 ? $", environ {Format.Size(known)}" : string.Empty)
+              + (hasUnknown ? known > 0 ? ", plus une taille inconnue" : ", taille inconnue" : string.Empty);
 
         // La Corbeille peut concerner plusieurs disques : sa note l'indique, et la jauge de C: ne compte alors pas sa part.
         var onSystemDisk = selected
@@ -405,10 +409,11 @@ public sealed partial class CleanupViewModel : ScreenViewModel
         HibernationText = _hibernationStatus?.IsEnabled switch
         {
             true => "Windows réserve un gros fichier pour enregistrer votre session avant de couper complètement le PC. "
-                + "Le désactiver libère cette place, mais supprime aussi le démarrage rapide"
+                + "La désactiver libère cette place, mais supprime aussi le démarrage rapide"
                 + (_hibernationStatus.IsLaptop == false
                     ? "."
-                    : ". Sur un portable, une batterie vide pendant la veille ferait alors perdre le travail non enregistré."),
+                    : ". Sur un portable, une batterie vide pendant la veille ferait alors perdre le travail non enregistré.")
+                + " Dans le doute, laissez-la activée.",
             false => "La mise en veille prolongée est désactivée : elle n'occupe pas de place. Vous pouvez la réactiver.",
             null => "L'état de ce réglage est inconnu : PC Optimizer ne propose pas de le changer.",
         };
@@ -425,7 +430,7 @@ public sealed partial class CleanupViewModel : ScreenViewModel
         var marked = Math.Min(recoverable, used);
         return gauge with
         {
-            Segments = [new("Occupé", used - marked), new("Récupérable, estimation", marked, GaugeTone.Marked)],
+            Segments = [new("Resterait occupé", used - marked), new("Récupérable, estimation", marked, GaugeTone.Marked)],
         };
     }
 }

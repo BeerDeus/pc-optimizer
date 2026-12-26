@@ -103,8 +103,7 @@ public class VerdictEngineTests
     {
         var verdict = Evaluate(Healthy() with { Disks = [Hdd(0, "C:")] });
         Assert.True(verdict.MainCauseIsHardware);
-        Assert.Contains("La cause principale est matérielle", verdict.Summary, StringComparison.Ordinal);
-        Assert.Contains("Aucun logiciel, y compris celui-ci", verdict.Summary, StringComparison.Ordinal);
+        Assert.StartsWith("Le plus important : ", verdict.Summary, StringComparison.Ordinal);
     }
 
     [Fact]

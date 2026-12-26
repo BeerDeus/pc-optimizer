@@ -5,7 +5,15 @@ using PcOptimizer.Core.Startup;
 
 namespace PcOptimizer.Tests.App.Support;
 
-internal sealed record FakePc(DiagnosticSnapshot Snapshot, Verdict Verdict, IReadOnlyList<SuggestedAction> Actions);
+/// <summary>Le verdict et les actions viennent des vrais services : tests et captures montrent les vrais textes.</summary>
+internal sealed record FakePc(DiagnosticSnapshot Snapshot, Verdict Verdict, IReadOnlyList<SuggestedAction> Actions)
+{
+    public static FakePc From(DiagnosticSnapshot snapshot)
+    {
+        var verdict = new VerdictEngine().Evaluate(snapshot);
+        return new FakePc(snapshot, verdict, new CorePriorityActionProvider().GetActions(snapshot, verdict));
+    }
+}
 
 /// <summary>Trois PC inventés mais vraisemblables. Dates fixes, pour des captures reproductibles.</summary>
 internal static class FakePcs
@@ -29,7 +37,7 @@ internal static class FakePcs
     };
 
     /// <summary>Portable de 2016 : disque dur classique presque plein, peu de mémoire.</summary>
-    public static FakePc SlowAndFull { get; } = new(
+    public static FakePc SlowAndFull { get; } = FakePc.From(
         new DiagnosticSnapshot
         {
             TakenAt = Now,
@@ -57,6 +65,7 @@ internal static class FakePcs
                     Model = "TOSHIBA MQ01ABD100",
                     Media = MediaKind.Hdd,
                     Bus = BusKind.Sata,
+                    IsRemovable = false,
                     SizeBytes = 932 * Go,
                     DriveLetters = ["C:", "D:"],
                     Health = new DiskHealth { State = HealthState.Warning, TemperatureCelsius = 41, PowerOnHours = 18240, ReallocatedSectors = 8 },
@@ -85,65 +94,10 @@ internal static class FakePcs
                 Startup("Microsoft Teams", "Microsoft Corporation", false),
             ],
             Unavailable = ["Température du processeur", "Débit disque de certains services Windows"],
-        },
-        new Verdict
-        {
-            State = OverallState.NeedsAttention,
-            Headline = "3 points à regarder",
-            Summary = "Votre PC est lent surtout parce que Windows est installé sur un disque dur classique, presque plein.",
-            MainCauseIsHardware = true,
-            Findings =
-            [
-                new Finding
-                {
-                    Id = "disk.system.hdd",
-                    Impact = Impact.High,
-                    Kind = FindingKind.Hardware,
-                    Title = "Windows est installé sur un disque dur classique",
-                    Explanation = "Ce type de disque met 10 à 50 fois plus de temps qu'un SSD à ouvrir les petits fichiers dont Windows a besoin en permanence. C'est la première cause des lenteurs au démarrage et à l'ouverture des programmes.",
-                    Recommendation = "Faire remplacer ce disque par un SSD. C'est la seule amélioration vraiment sensible sur ce PC.",
-                    Evidence = ["Modèle : TOSHIBA MQ01ABD100", "Type annoncé par Windows : disque dur (HDD)"],
-                },
-                new Finding
-                {
-                    Id = "disk.system.low",
-                    Impact = Impact.High,
-                    Kind = FindingKind.Storage,
-                    Title = "Le disque C: est presque plein",
-                    Explanation = "Il reste 18 Go sur 465 Go. Windows manque de place pour ses mises à jour et ses fichiers de travail.",
-                    Recommendation = "Supprimer les fichiers temporaires, puis déplacer vos vidéos et vos photos sur D:, qui a encore de la place.",
-                    Evidence = ["Espace libre : 3,9 %", "Seuil d'alerte : 5 %"],
-                    Screen = SuggestedScreen.Cleanup,
-                },
-                new Finding
-                {
-                    Id = "memory.low",
-                    Impact = Impact.Medium,
-                    Kind = FindingKind.Hardware,
-                    Title = "La mémoire est presque entièrement utilisée",
-                    Explanation = "Le PC a 4 Go de mémoire, dont 90 % utilisés pendant l'analyse. Il se sert alors du disque, beaucoup plus lent.",
-                    Recommendation = "Fermer les onglets et programmes inutilisés. Un emplacement mémoire est libre : une barrette peut être ajoutée.",
-                    Evidence = ["Mémoire disponible : 420 Mo", "1 barrette sur 2 emplacements"],
-                },
-                new Finding
-                {
-                    Id = "os.reboot",
-                    Impact = Impact.Low,
-                    Kind = FindingKind.System,
-                    Title = "Windows n'a pas redémarré depuis 23 jours",
-                    Explanation = "Une mise à jour attend un redémarrage pour se terminer.",
-                    Recommendation = "Choisir « Redémarrer » dans le menu Démarrer, et non « Arrêter ».",
-                },
-            ],
-        },
-        [
-            new("Libérer de la place sur C:", "Le disque est presque plein, ce qui gêne Windows et ses mises à jour.", "environ 4,1 Go", SuggestedScreen.Cleanup),
-            new("Déplacer vos vidéos vers D:", "Votre dossier Vidéos est sur C:, alors que D: a encore 287 Go libres.", "gain à mesurer", SuggestedScreen.Move),
-            new("Prévoir un SSD", "Aucun nettoyage ne rendra ce disque plus rapide. Un SSD changerait nettement l'usage de ce PC.", null, SuggestedScreen.Diagnostic),
-        ]);
+        });
 
     /// <summary>PC récent sans problème.</summary>
-    public static FakePc Healthy { get; } = new(
+    public static FakePc Healthy { get; } = FakePc.From(
         new DiagnosticSnapshot
         {
             TakenAt = Now,
@@ -157,8 +111,8 @@ internal static class FakePcs
             ],
             Disks =
             [
-                new PhysicalDisk { Number = 0, Model = "Samsung SSD 980 PRO 1TB", Media = MediaKind.Ssd, Bus = BusKind.Nvme, SizeBytes = 932 * Go, DriveLetters = ["C:"], Health = new DiskHealth { State = HealthState.Healthy, TemperatureCelsius = 38, WearPercent = 4, PowerOnHours = 2310 } },
-                new PhysicalDisk { Number = 1, Model = "WDC WD20EZBX", Media = MediaKind.Hdd, Bus = BusKind.Sata, SizeBytes = 1863 * Go, DriveLetters = ["D:"], Health = new DiskHealth { State = HealthState.Healthy, TemperatureCelsius = 33, PowerOnHours = 5120 } },
+                new PhysicalDisk { Number = 0, Model = "Samsung SSD 980 PRO 1TB", Media = MediaKind.Ssd, Bus = BusKind.Nvme, IsRemovable = false, SizeBytes = 932 * Go, DriveLetters = ["C:"], Health = new DiskHealth { State = HealthState.Healthy, TemperatureCelsius = 38, WearPercent = 4, PowerOnHours = 2310 } },
+                new PhysicalDisk { Number = 1, Model = "WDC WD20EZBX", Media = MediaKind.Hdd, Bus = BusKind.Sata, IsRemovable = false, SizeBytes = 1863 * Go, DriveLetters = ["D:"], Health = new DiskHealth { State = HealthState.Healthy, TemperatureCelsius = 33, PowerOnHours = 5120 } },
                 new PhysicalDisk { Number = 2, Model = "SanDisk Ultra", Media = MediaKind.Unknown, Bus = BusKind.Usb, SizeBytes = 57 * Go, IsRemovable = true, DriveLetters = ["E:"] },
             ],
             Volumes =
@@ -175,28 +129,10 @@ internal static class FakePcs
             ],
             StartupEntries = [Startup("Discord", "Discord Inc.", true), Startup("Microsoft OneDrive", "Microsoft Corporation", false)],
             IncludesDeepData = true,
-        },
-        new Verdict
-        {
-            State = OverallState.Good,
-            Headline = "Votre PC va bien",
-            Summary = "Disque rapide et en bon état, assez de place et de mémoire. Rien d'urgent à faire.",
-            Findings =
-            [
-                new Finding
-                {
-                    Id = "volume.low.E",
-                    Impact = Impact.Info,
-                    Kind = FindingKind.Storage,
-                    Title = "La clé USB E: se remplit",
-                    Explanation = "Il reste 6 Go sur 57 Go. Cela ne ralentit pas le PC.",
-                },
-            ],
-        },
-        [new("Faire de la place sur la clé USB E:", "Il reste 6 Go. Rien d'urgent.", null, SuggestedScreen.None)]);
+        });
 
     /// <summary>Disque de données qui annonce une panne, beaucoup de mesures illisibles.</summary>
-    public static FakePc FailingDisk { get; } = new(
+    public static FakePc FailingDisk { get; } = FakePc.From(
         new DiagnosticSnapshot
         {
             TakenAt = Now,
@@ -205,13 +141,14 @@ internal static class FakePcs
             Memory = new MemoryInfo { TotalBytes = 16 * Go, AvailableBytes = 7 * Go },
             Disks =
             [
-                new PhysicalDisk { Number = 0, Model = "CT500P2SSD8", Media = MediaKind.Ssd, Bus = BusKind.Nvme, SizeBytes = 466 * Go, DriveLetters = ["C:"], Health = new DiskHealth { State = HealthState.Healthy } },
+                new PhysicalDisk { Number = 0, Model = "CT500P2SSD8", Media = MediaKind.Ssd, Bus = BusKind.Nvme, IsRemovable = false, SizeBytes = 466 * Go, DriveLetters = ["C:"], Health = new DiskHealth { State = HealthState.Healthy } },
                 new PhysicalDisk
                 {
                     Number = 1,
                     Model = "ST2000DM001-1ER164",
                     Media = MediaKind.Hdd,
                     Bus = BusKind.Sata,
+                    IsRemovable = false,
                     SizeBytes = 1863 * Go,
                     DriveLetters = ["D:", "F:"],
                     Health = new DiskHealth { State = HealthState.Unhealthy, PredictsFailure = true, TemperatureCelsius = 52, PowerOnHours = 41870, ReallocatedSectors = 1432, PendingSectors = 88 },
@@ -225,41 +162,14 @@ internal static class FakePcs
             ],
             StartupEntries = null,
             Unavailable = ["Programmes ouverts", "Programmes au démarrage", "Carte graphique", "Durée depuis le dernier démarrage"],
-        },
-        new Verdict
-        {
-            State = OverallState.Urgent,
-            Headline = "Un disque va tomber en panne",
-            Summary = "Le disque qui contient D: et F: annonce lui-même une panne prochaine. Sauvegardez vos fichiers avant toute autre chose.",
-            MainCauseIsHardware = true,
-            Findings =
-            [
-                new Finding
-                {
-                    Id = "disk.failing.1",
-                    Impact = Impact.Critical,
-                    Kind = FindingKind.Hardware,
-                    Title = "Le disque ST2000DM001 annonce une panne",
-                    Explanation = "Ce disque contient D: et F:. Il a déjà remplacé 1 432 zones abîmées et 88 autres sont illisibles. Il peut s'arrêter demain ou dans quelques mois, sans autre avertissement.",
-                    Recommendation = "Copier vos fichiers importants sur un autre support dès maintenant, puis faire remplacer ce disque. Le nettoyage et le déplacement sont bloqués sur ce disque pour ne pas l'user davantage.",
-                    Evidence = ["Panne annoncée par le disque (SMART) : oui", "Zones remplacées : 1 432", "Zones en attente : 88", "Température : 52 °C"],
-                },
-                new Finding
-                {
-                    Id = "disk.system.low",
-                    Impact = Impact.Medium,
-                    Kind = FindingKind.Storage,
-                    Title = "Il reste peu de place sur C:",
-                    Explanation = "Il reste 52 Go sur 465 Go.",
-                    Recommendation = "Regarder ce qui prend de la place, une fois vos fichiers sauvegardés.",
-                    Screen = SuggestedScreen.DiskSpace,
-                },
-            ],
-        },
-        [
-            new("Sauvegarder vos fichiers de D: et F:", "Copiez-les sur un disque externe ou une clé USB avant toute autre chose.", null, SuggestedScreen.Diagnostic),
-            new("Faire remplacer le disque en panne", "Aucun logiciel ne peut le réparer.", null, SuggestedScreen.None),
-        ]);
+        });
+
+    /// <summary>Même PC, mais Windows est sur le disque en panne : toute action y est bloquée.</summary>
+    public static FakePc FailingSystemDisk { get; } = FakePc.From(FailingDisk.Snapshot with
+    {
+        Disks = [.. FailingDisk.Snapshot.Disks.Where(d => d.Number == 1).Select(d => d with { DriveLetters = ["C:", "D:"] })],
+        Volumes = [.. FailingDisk.Snapshot.Volumes.Take(2).Select(v => v with { DiskNumbers = [1] })],
+    });
 
     private static StartupEntry Startup(string name, string? publisher, bool enabled, bool missing = false) => new()
     {

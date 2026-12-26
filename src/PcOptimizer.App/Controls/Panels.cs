@@ -61,12 +61,22 @@ public sealed class ProgressPanel : Control
     public static readonly DependencyProperty OperationProperty = DependencyProperty.Register(
         nameof(Operation), typeof(OperationHost), typeof(ProgressPanel), new PropertyMetadata(null));
 
+    public static readonly DependencyProperty CancelLabelProperty = DependencyProperty.Register(
+        nameof(CancelLabel), typeof(string), typeof(ProgressPanel), new PropertyMetadata("Annuler"));
+
     static ProgressPanel() => IsTabStopProperty.OverrideMetadata(typeof(ProgressPanel), new FrameworkPropertyMetadata(false));
 
     public OperationHost? Operation
     {
         get => (OperationHost?)GetValue(OperationProperty);
         set => SetValue(OperationProperty, value);
+    }
+
+    /// <summary>« Annuler » pour une lecture ; « Arrêter » pour une action, dont le début est déjà fait.</summary>
+    public string CancelLabel
+    {
+        get => (string)GetValue(CancelLabelProperty);
+        set => SetValue(CancelLabelProperty, value);
     }
 
     public bool FocusCancel()

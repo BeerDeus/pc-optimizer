@@ -35,7 +35,7 @@ public class DiskSpaceViewModelTests
         Assert.Equal((465 - 18) * Go, _services.LastScan!.VolumeUsedBytes);
         Assert.Equal(@"C:\", _services.LastScan.Root);
         Assert.True(screen.HasResult);
-        Assert.Contains("Lecture seule", screen.Description, StringComparison.Ordinal);
+        Assert.Contains("en lecture seule", screen.Description, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -52,7 +52,7 @@ public class DiskSpaceViewModelTests
     public async Task L_ecart_avec_windows_est_montre()
     {
         var screen = await ScannedAsync();
-        Assert.Contains("ne sont pas détaillés ici", screen.GapText, StringComparison.Ordinal);
+        Assert.Contains("ne sont pas détaillés", screen.GapText, StringComparison.Ordinal);
         Assert.Contains(screen.Gauge!.Segments, s => s.Label == "Non détaillé");
         Assert.Equal(465 - 18, screen.Gauge.Segments.Sum(s => s.Bytes) / Go, 5d);
         Assert.Contains("seulement en ligne", screen.CloudText, StringComparison.Ordinal);
@@ -97,6 +97,7 @@ public class DiskSpaceViewModelTests
         {
             screen.SelectedContent = screen.Contents.Single(c => c.Name == name);
             Assert.False(screen.MoveChoiceCommand.CanExecute(null), name);
+            Assert.NotNull(screen.MoveChoiceHint);
         }
 
         var session = screen.Contents[0].Folder!.Children[0];
@@ -118,7 +119,7 @@ public class DiskSpaceViewModelTests
         screen.SelectedRow = screen.LargeFiles.First(f => f.CanMove);
         screen.MoveRowCommand.Execute(null);
         Assert.Equal(ScreenId.Move, _navigation.Current);
-        Assert.Equal(screen.SelectedRow.Path, _draft.Take());
+        Assert.Equal(screen.SelectedRow.Path, _draft.Take()!.SourcePath);
         Assert.Null(_draft.Take());
     }
 
@@ -218,10 +219,5 @@ public class DiskSpaceViewModelTests
         return new DiskSpaceViewModel(
             _services, _services, new ScanQueries(advisor), advisor, _services, _services, _settings, _operations, _navigation, _draft, _services, FakePcs.Locations,
             new FixedTime());
-    }
-
-    private sealed class FixedTime : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => new(2026, 3, 14, 9, 0, 0, TimeSpan.Zero);
     }
 }

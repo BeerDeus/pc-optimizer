@@ -11,6 +11,7 @@ public class HomeViewModelTests
 {
     private readonly FakeServices _services = new(FakePcs.SlowAndFull);
     private readonly FakeNavigation _navigation = new(ScreenId.Home, ScreenId.Diagnostic, ScreenId.Cleanup);
+    private readonly FakeNavigation _withMove = new(ScreenId.Home, ScreenId.Move);
 
     [Fact]
     public async Task Montre_les_disques_sans_attendre_une_analyse()
@@ -61,16 +62,26 @@ public class HomeViewModelTests
         var home = Create();
         await home.ActivateAsync();
         await RunAsync(home);
-        Assert.Equal("3 points à regarder", home.Headline);
+        Assert.Equal(_services.Pc.Verdict.Headline, home.Headline);
         Assert.Equal([1, 2, 3], home.Actions.Select(a => a.Rank));
-        Assert.Equal(["Gain estimé : environ 4,1 Go", "Gain à mesurer", null], home.Actions.Select(a => a.GainText));
-
-        // Le Déplacement n'est pas livré ici : son action reste affichée, sans bouton.
-        Assert.Equal(["Ouvrir le nettoyage", null, "Voir le diagnostic"], home.Actions.Select(a => a.OpenLabel));
         Assert.Equal("Analyser à nouveau", home.PrimaryAction!.Label);
 
-        home.OpenCommand.Execute(home.Actions[0]);
+        // « Gain estimé » annonce des octets mesurés, jamais une promesse.
+        Assert.DoesNotContain(home.Actions, a => a.Action.GainText?.Contains("Gain estimé", StringComparison.Ordinal) == true);
+
+        var cleanup = home.Actions.Single(a => a.Action.Screen == SuggestedScreen.Cleanup);
+        Assert.Equal("Ouvrir le nettoyage", cleanup.OpenLabel);
+        home.OpenCommand.Execute(cleanup);
         Assert.Equal(ScreenId.Cleanup, _navigation.Current);
+    }
+
+    [Fact]
+    public async Task Une_action_vers_un_ecran_absent_reste_affichee_sans_bouton()
+    {
+        _services.Pc = FakePcs.SlowAndFull with { Actions = [new("Déplacer", "Phrase.", null, SuggestedScreen.Move)] };
+        var home = Create();
+        await RunAsync(home);
+        Assert.Null(home.Actions.Single().OpenLabel);
     }
 
     [Fact]
@@ -128,14 +139,44 @@ public class HomeViewModelTests
         Assert.Equal(2, _services.StorageReads);
     }
 
+    [Theory]
+    [InlineData("interrompu", NoticeKind.Warning)]
+    [InlineData("attend votre confirmation", NoticeKind.Information)]
+    [InlineData("doit être vérifié", NoticeKind.Warning)]
+    [InlineData(null, NoticeKind.Information)]
+    public async Task Un_deplacement_ouvert_est_signale_des_l_accueil(string? text, NoticeKind kind)
+    {
+        // Le cas le plus grave l'emporte.
+        _services.Moves.Jobs.AddRange(text switch
+        {
+            "interrompu" => [FakeMoves.Awaiting, FakeMoves.Interrupted],
+            "attend votre confirmation" => [FakeMoves.Awaiting],
+            "doit être vérifié" => [FakeMoves.Interrupted, FakeMoves.Damaged],
+            _ => [],
+        });
+        var home = Create(navigation: _withMove);
+        await home.ActivateAsync();
+        if (text is null)
+        {
+            Assert.Null(home.MoveAlert);
+            return;
+        }
+
+        Assert.Equal(kind, home.MoveAlert!.Kind);
+        Assert.Contains(text, home.MoveAlert.Text, StringComparison.Ordinal);
+        home.MoveAlert.ActionCommand!.Execute(null);
+        Assert.Equal(ScreenId.Move, _withMove.Current);
+    }
+
     private static Task RunAsync(HomeViewModel home) => home.AnalyzeCommand.ExecuteAsync(null);
 
-    private HomeViewModel Create(OperationHost? operations = null) => new(
+    private HomeViewModel Create(OperationHost? operations = null, FakeNavigation? navigation = null) => new(
         _services,
         _services,
         new DiagnosticSession(_services, _services, _services, operations ?? new OperationHost(_services)),
-        _navigation,
+        navigation ?? _navigation,
         _services,
+        _services.Moves,
         _services);
 }
 

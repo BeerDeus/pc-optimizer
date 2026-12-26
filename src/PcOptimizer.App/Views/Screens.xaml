@@ -17,4 +17,13 @@
   <DataTemplate DataType="{x:Type vm:CleanupViewModel}">
     <views:CleanupView />
   </DataTemplate>
+  <DataTemplate DataType="{x:Type vm:MoveViewModel}">
+    <views:MoveView />
+  </DataTemplate>
+  <DataTemplate DataType="{x:Type vm:StartupViewModel}">
+    <views:StartupView />
+  </DataTemplate>
+  <DataTemplate DataType="{x:Type vm:HistoryViewModel}">
+    <views:HistoryView />
+  </DataTemplate>
 </ResourceDictionary>

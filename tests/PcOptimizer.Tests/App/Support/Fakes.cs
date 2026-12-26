@@ -4,7 +4,6 @@ using PcOptimizer.Core.Common;
 using PcOptimizer.Core.Desktop;
 using PcOptimizer.Core.Diagnostics;
 using PcOptimizer.Core.Elevation;
-using PcOptimizer.Core.History;
 using PcOptimizer.Core.Logging;
 using PcOptimizer.Core.Safety;
 using PcOptimizer.Core.Scanning;
@@ -13,7 +12,7 @@ using PcOptimizer.Core.Settings;
 namespace PcOptimizer.Tests.App.Support;
 
 /// <summary>Services fictifs de l'interface. Ils ne lisent et n'écrivent rien sur le PC.</summary>
-internal sealed class FakeServices : ILocalLog, ISettingsStore, IHistoryStore, IStorageInventory, IDiagnosticCollector,
+internal sealed class FakeServices : ILocalLog, ISettingsStore, IStorageInventory, IDiagnosticCollector,
     IVerdictEngine, IReportExporter, IPriorityActionProvider, IElevatedClient, ISystemAppearance, ILocationOpener, IShellOpener, IFileDialogs,
     ISystemLocationsProvider, IDiskScanner, IDuplicateFinder
 {
@@ -21,7 +20,20 @@ internal sealed class FakeServices : ILocalLog, ISettingsStore, IHistoryStore, I
 
     public FakePc Pc { get; set; }
 
+    /// <summary>Si renseigné, le nettoyage et le démarrage passent par les vrais services, sur des données en mémoire.</summary>
+    public RealServices? Real { get; set; }
+
     public FakeCleanup Cleanup { get; } = new();
+
+    public FakeMoves Moves { get; } = new();
+
+    public FakeStartup Startup { get; } = new();
+
+    public FakeHistory History { get; } = new();
+
+    public string? PickedFolder { get; set; }
+
+    public string? PickedFile { get; set; }
 
     public List<string> Errors { get; } = [];
 
@@ -78,7 +90,11 @@ internal sealed class FakeServices : ILocalLog, ISettingsStore, IHistoryStore, I
     {
         Log = this,
         Settings = this,
-        History = this,
+        History = History,
+        Undo = History,
+        BeforeAfter = History,
+        Startup = Real?.Startup ?? Startup,
+        StartupIssues = Startup,
         Storage = this,
         DiagnosticCollector = this,
         VerdictEngine = this,
@@ -88,8 +104,10 @@ internal sealed class FakeServices : ILocalLog, ISettingsStore, IHistoryStore, I
         Appearance = this,
         DiskScanner = this,
         DuplicateFinder = this,
-        Cleanup = Cleanup,
-        Hibernation = Cleanup,
+        Cleanup = Real?.Cleanup ?? Cleanup,
+        Hibernation = Real?.Hibernation ?? Cleanup,
+        Moves = Moves,
+        Games = Moves,
         Locations = this,
         ShellOpener = this,
         LocationOpener = this,
@@ -185,15 +203,9 @@ internal sealed class FakeServices : ILocalLog, ISettingsStore, IHistoryStore, I
 
     public string? PickSavePath(string title, string suggestedName, string filter) => SavePath;
 
-    public void Append(HistoryEntry entry)
-    {
-    }
+    public string? PickFolder(string title, string? initialDirectory) => PickedFolder;
 
-    public void MarkUndone(Guid id, DateTimeOffset date)
-    {
-    }
-
-    IReadOnlyList<HistoryEntry> IHistoryStore.Load() => [];
+    public string? PickFile(string title) => PickedFile;
 
     private void Open(string path)
     {

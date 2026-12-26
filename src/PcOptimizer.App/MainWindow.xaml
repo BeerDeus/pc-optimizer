@@ -33,18 +33,20 @@
       <DockPanel>
         <!-- Navigation -->
         <Border DockPanel.Dock="Left" BorderThickness="0,0,1,0" BorderBrush="{DynamicResource Brush.Border}">
-          <DockPanel x:Name="NavigationArea" Margin="12,20,12,16">
+          <DockPanel x:Name="NavigationArea">
             <DockPanel.Style>
               <Style TargetType="DockPanel">
                 <Setter Property="Width" Value="195" />
+                <Setter Property="Margin" Value="12,20,12,16" />
                 <Style.Triggers>
                   <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=local:MainWindow}}" Value="True">
-                    <Setter Property="Width" Value="48" />
+                    <Setter Property="Width" Value="92" />
+                    <Setter Property="Margin" Value="6,20,6,12" />
                   </DataTrigger>
                 </Style.Triggers>
               </Style>
             </DockPanel.Style>
-            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="10,0,0,24">
+            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" HorizontalAlignment="Left" Margin="10,0,0,24">
               <c:Logo Width="28" Height="28" Brush="{DynamicResource Brush.Accent}" />
               <TextBlock Style="{StaticResource Text.BodyStrong}" FontSize="16" Margin="10,0,0,0" VerticalAlignment="Center" TextWrapping="NoWrap"
                          Text="PC Optimizer"
@@ -52,13 +54,32 @@
             </StackPanel>
             <ListBox x:Name="Navigation" Style="{StaticResource Navigation.List}" AutomationProperties.Name="Écrans"
                      ItemsSource="{Binding Screens}" SelectedItem="{Binding SelectedScreen}">
+              <ListBox.ItemContainerStyle>
+                <Style TargetType="ListBoxItem" BasedOn="{StaticResource Navigation.Item}">
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=local:MainWindow}}" Value="True">
+                      <Setter Property="Padding" Value="2,6,2,6" />
+                      <Setter Property="HorizontalContentAlignment" Value="Center" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </ListBox.ItemContainerStyle>
               <ListBox.ItemTemplate>
                 <DataTemplate>
-                  <StackPanel Orientation="Horizontal">
-                    <c:Icon Kind="{Binding Icon}" />
-                    <TextBlock Margin="12,0,0,0" VerticalAlignment="Center" Text="{Binding Title}"
-                               Visibility="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=local:MainWindow}, Converter={StaticResource HiddenWhen}}" />
+                  <!-- Icône et texte côte à côte, ou l'un sous l'autre quand la place manque : jamais l'icône seule. -->
+                  <StackPanel x:Name="Entry" Orientation="Horizontal">
+                    <c:Icon x:Name="Symbol" Kind="{Binding Icon}" />
+                    <TextBlock x:Name="Label" Margin="12,0,0,0" VerticalAlignment="Center" Text="{Binding Title}" />
                   </StackPanel>
+                  <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=local:MainWindow}}" Value="True">
+                      <Setter TargetName="Entry" Property="Orientation" Value="Vertical" />
+                      <Setter TargetName="Symbol" Property="HorizontalAlignment" Value="Center" />
+                      <Setter TargetName="Label" Property="Margin" Value="0,3,0,0" />
+                      <Setter TargetName="Label" Property="FontSize" Value="11.5" />
+                      <Setter TargetName="Label" Property="HorizontalAlignment" Value="Center" />
+                    </DataTrigger>
+                  </DataTemplate.Triggers>
                 </DataTemplate>
               </ListBox.ItemTemplate>
             </ListBox>
@@ -97,7 +118,11 @@
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*" MaxWidth="1080" />
           </Grid.ColumnDefinitions>
-          <c:Notice Message="{Binding ErrorNotice}" Margin="0,0,0,16" />
+          <!-- Messages fixes sous l'en-tête : visibles même si la page est défilée. -->
+          <StackPanel>
+            <c:Notice Message="{Binding ErrorNotice}" Margin="0,0,0,16" />
+            <c:Notice Message="{Binding CurrentScreen.Notice}" Margin="0,0,0,16" />
+          </StackPanel>
         </Grid>
 
         <ContentControl x:Name="ScreenArea" Content="{Binding CurrentScreen}" Focusable="False" />

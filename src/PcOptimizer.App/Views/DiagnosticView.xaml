@@ -9,7 +9,6 @@
         <ColumnDefinition Width="*" MaxWidth="1080" />
       </Grid.ColumnDefinitions>
       <StackPanel>
-        <c:Notice Message="{Binding Notice}" Margin="0,0,0,16" />
         <c:EmptyState Icon="Diagnostic" Title="{Binding EmptyTitle}" Text="{Binding EmptyText}"
                       Visibility="{Binding ShowEmptyState, Converter={StaticResource VisibleWhen}}" />
 
@@ -19,12 +18,6 @@
           <TextBlock Style="{StaticResource Text.Display}" AutomationProperties.LiveSetting="Polite" c:Ui.LiveText="{Binding Headline}" />
           <TextBlock Style="{StaticResource Text.Body}" MaxWidth="680" HorizontalAlignment="Left" Margin="0,4,0,0" Text="{Binding Summary}" />
           <TextBlock Style="{StaticResource Text.Caption}" Margin="0,8,0,0" Text="{Binding TakenAtText}" />
-          <WrapPanel Margin="0,12,0,0">
-            <Button c:Ui.Icon="Export" Margin="0,0,8,8" Content="Exporter en page web" Command="{Binding ExportHtmlCommand}"
-                    ToolTip="Rapport HTML lisible par tous, sans donnée personnelle" />
-            <Button c:Ui.Icon="Export" Margin="0,0,8,8" Content="Exporter en JSON" Command="{Binding ExportJsonCommand}"
-                    ToolTip="Données brutes pour un technicien, sans donnée personnelle" />
-          </WrapPanel>
 
           <ItemsControl ItemsSource="{Binding Findings}" Focusable="False" Margin="0,16,0,0" AutomationProperties.Name="Causes trouvées">
             <ItemsControl.ItemTemplate>
@@ -164,6 +157,14 @@
             </ListBox>
           </Border>
 
+          <TextBlock Style="{StaticResource Text.Subtitle}" Margin="0,32,0,0" Text="Garder ou transmettre ce diagnostic" />
+          <TextBlock Style="{StaticResource Text.Caption}" MaxWidth="680" HorizontalAlignment="Left" Text="Le rapport ne contient ni votre nom, ni celui du PC, ni l'emplacement de vos fichiers." />
+          <WrapPanel Margin="0,12,0,0">
+            <Button c:Ui.Icon="Export" Margin="0,0,8,8" Content="Exporter en page web" Command="{Binding ExportHtmlCommand}"
+                    ToolTip="Rapport HTML lisible par tous, sans donnée personnelle" />
+            <Button c:Ui.Icon="Export" Margin="0,0,8,8" Content="Exporter en JSON" Command="{Binding ExportJsonCommand}"
+                    ToolTip="Données brutes pour un technicien, sans donnée personnelle" />
+          </WrapPanel>
           <Expander Header="Ce qui n'a pas pu être lu" Margin="0,24,0,0" Visibility="{Binding HasUnavailable, Converter={StaticResource VisibleWhen}}">
             <StackPanel>
               <TextBlock Style="{StaticResource Text.Body}" MaxWidth="680" HorizontalAlignment="Left" Margin="0,0,0,8"

@@ -117,7 +117,7 @@ public sealed partial class OperationHost(ILocalLog log) : ObservableObject
     private void Cancel()
     {
         IsCancelling = true;
-        Message = "Annulation en cours…";
+        Message = "Arrêt en cours…";
         Detail = null;
         _cancellation?.Cancel();
     }

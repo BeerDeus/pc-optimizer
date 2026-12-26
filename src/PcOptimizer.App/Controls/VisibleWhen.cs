@@ -35,3 +35,13 @@ public sealed class Not : IValueConverter
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => value is not true;
 }
+
+/// <summary>Position affichée à partir de 1.</summary>
+[ValueConversion(typeof(int), typeof(string))]
+public sealed class OneBased : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is int index ? (index + 1).ToString(CultureInfo.InvariantCulture) + "." : string.Empty;
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
+}

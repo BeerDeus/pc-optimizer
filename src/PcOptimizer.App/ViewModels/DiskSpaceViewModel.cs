@@ -18,12 +18,21 @@ public sealed record Crumb(FolderNode Folder, string Name, bool IsLast);
 public sealed record ContentRow(FolderNode? Folder, string Name, string Size, string Share, string? Advice)
 {
     public bool CanOpen => Folder is { Children.Count: > 0 };
+
+    public string AccessibleName => $"{Name}, {Size}, {Share} de ce dossier" + (Advice is null ? string.Empty : $", {Advice}");
 }
 
 /// <summary>Ligne des listes Dossiers, Gros fichiers et Fichiers anciens.</summary>
-public sealed record PathRow(string Path, string Name, string Location, string Size, string? Date, string? Advice, bool CanMove);
+public sealed record PathRow(string Path, string Name, string Location, string Size, string? Date, string? Advice, bool CanMove, bool IsFolder = false)
+{
+    /// <summary>Tout ce que montre la ligne, pour un lecteur d'écran.</summary>
+    public string AccessibleName => string.Join(", ", new[] { Name, Size, Date is null ? null : $"modifié le {Date}", $"dans {Location}", Advice }.OfType<string>());
+}
 
-public sealed record DuplicateRow(string Title, string Wasted, IReadOnlyList<PathRow> Files);
+public sealed record DuplicateRow(string Title, string Wasted, IReadOnlyList<PathRow> Files)
+{
+    public string AccessibleName => $"{Title}, {Wasted}";
+}
 
 /// <summary>Élément choisi dans la carte ou dans la liste équivalente.</summary>
 public sealed record FolderChoice(FolderNode? Folder, string Path, string Name, string Summary, string? Advice, bool CanOpen, bool CanMove);
@@ -94,9 +103,9 @@ public sealed partial class DiskSpaceViewModel : ScreenViewModel
     public override string Title => "Espace disque";
 
     /// <summary>La mention « Lecture seule » reste visible dans tous les états.</summary>
-    public override string Description => $"Ce qui occupe le disque {Drive}. {ScanTexts.ReadOnlyNotice}";
+    public override string Description => $"Ce qui prend de la place sur {Drive}, en lecture seule : rien n'est modifié.";
 
-    public string FoldersHelp => ScanTexts.LargestFoldersHelp;
+    public string FoldersHelp => "Les tailles ne s'additionnent pas : un dossier comprend tout ce qu'il contient, sous-dossiers compris.";
 
     public string OldFilesHelp => ScanTexts.OldFilesHelp;
 
@@ -159,6 +168,7 @@ public sealed partial class DiskSpaceViewModel : ScreenViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasChoice))]
     [NotifyPropertyChangedFor(nameof(CanMoveChoice))]
+    [NotifyPropertyChangedFor(nameof(MoveChoiceHint))]
     [NotifyCanExecuteChangedFor(nameof(OpenChoiceCommand))]
     [NotifyCanExecuteChangedFor(nameof(ShowChoiceCommand))]
     [NotifyCanExecuteChangedFor(nameof(MoveChoiceCommand))]
@@ -167,6 +177,13 @@ public sealed partial class DiskSpaceViewModel : ScreenViewModel
     public bool HasChoice => Choice is not null;
 
     public bool CanMoveChoice => Choice?.CanMove == true;
+
+    /// <summary>Dit pourquoi « Déplacer… » n'est pas proposé, au lieu de le griser sans explication.</summary>
+    public string? MoveChoiceHint => Choice is null ? null : DescribeMove(Choice.CanMove, Choice.Advice);
+
+    public string? MoveRowHint => SelectedRow is null ? null : DescribeMove(SelectedRow.CanMove, SelectedRow.Advice);
+
+    public bool CanMoveSelectedRow => SelectedRow?.CanMove == true;
 
     /// <summary>Montrer aussi ce qui appartient à Windows, utile pour comprendre mais jamais à supprimer.</summary>
     [ObservableProperty]
@@ -190,6 +207,8 @@ public sealed partial class DiskSpaceViewModel : ScreenViewModel
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(ShowRowCommand))]
     [NotifyCanExecuteChangedFor(nameof(MoveRowCommand))]
+    [NotifyPropertyChangedFor(nameof(MoveRowHint))]
+    [NotifyPropertyChangedFor(nameof(CanMoveSelectedRow))]
     public partial PathRow? SelectedRow { get; set; }
 
     [ObservableProperty]
@@ -197,7 +216,10 @@ public sealed partial class DiskSpaceViewModel : ScreenViewModel
 
     /// <summary><c>null</c> tant que la recherche n'a pas été faite.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FindDuplicatesLabel))]
     public partial string? DuplicatesSummary { get; private set; }
+
+    public string FindDuplicatesLabel => DuplicatesSummary is null ? "Chercher les doublons" : "Chercher à nouveau";
 
     [RelayCommand]
     private async Task ScanAsync()
@@ -297,7 +319,7 @@ public sealed partial class DiskSpaceViewModel : ScreenViewModel
     private Task ShowChoiceAsync() => ShowInExplorerAsync(Choice!.Path);
 
     [RelayCommand(CanExecute = nameof(CanMoveChoice))]
-    private void MoveChoice() => ProposeMove(Choice!.Path);
+    private void MoveChoice() => ProposeMove(Choice!.Path, isFolder: true);
 
     [RelayCommand(CanExecute = nameof(HasSelectedRow))]
     private Task ShowRowAsync() => ShowInExplorerAsync(SelectedRow!.Path);
@@ -305,7 +327,7 @@ public sealed partial class DiskSpaceViewModel : ScreenViewModel
     private bool HasSelectedRow() => SelectedRow is not null;
 
     [RelayCommand(CanExecute = nameof(CanMoveRow))]
-    private void MoveRow() => ProposeMove(SelectedRow!.Path);
+    private void MoveRow() => ProposeMove(SelectedRow!.Path, SelectedRow.IsFolder);
 
     private bool CanMoveRow() => SelectedRow?.CanMove == true;
 
@@ -353,7 +375,7 @@ public sealed partial class DiskSpaceViewModel : ScreenViewModel
         DuplicatesSummary = null;
         SelectedRow = null;
         Gauge = BuildGauge(result, volume);
-        GapText = ScanTexts.DescribeGap(result);
+        GapText = DescribeGap(result);
         CloudText = result.CloudOnlyLogicalBytes > 0
             ? $"{Format.Size(result.CloudOnlyLogicalBytes)} de fichiers OneDrive sont seulement en ligne : ils n'occupent pas ce disque et n'ont pas été ouverts."
             : null;
@@ -409,7 +431,7 @@ public sealed partial class DiskSpaceViewModel : ScreenViewModel
         var canMove = _navigation.CanNavigate(ScreenId.Move);
         var (folders, large, old) = await Task.Run(() => (
             _queries.LargestFolders(result.Root, MaxRows, includeSystem)
-                .Select(f => Row(f.Path, f.Folder.SizeOnDisk, null, f.Advice, canMove) with { Name = FolderNames.Display(f.Folder) }).ToList(),
+                .Select(f => Row(f.Path, f.Folder.SizeOnDisk, null, f.Advice, canMove) with { Name = FolderNames.Display(f.Folder), IsFolder = true }).ToList(),
             _queries.LargestFiles(result.Files.Where(f => f.SizeOnDisk >= minimum), MaxRows, includeSystem)
                 .Select(f => Row(f.File.Path, f.File.SizeOnDisk, f.File.LastWrite, f.Advice, canMove)).ToList(),
             _queries.OldFiles(result.Files, oldAge, now, MaxRows, includeSystem)
@@ -462,13 +484,18 @@ public sealed partial class DiskSpaceViewModel : ScreenViewModel
             isWholeFolder ? folder : null,
             path,
             name,
-            $"{Format.Size(size)}, {ShareOf(size, _result!.Root)} de l'espace analysé",
+            $"{Format.Size(size)}, soit {ShareOf(size, _result!.Root)} de tout ce qui a été analysé sur {Drive}",
             advice.Text,
             isWholeFolder && folder.Children.Count > 0 && folder != CurrentFolder,
             isWholeFolder && CanSuggestMove(path, advice) && _navigation.CanNavigate(ScreenId.Move));
     }
 
     private string? AdviceFor(FolderNode folder) => _advisor.Advise(folder.FullPath, isFolder: true).Text;
+
+    private string? DescribeMove(bool canMove, string? advice) =>
+        canMove || !_navigation.CanNavigate(ScreenId.Move) ? null
+        : advice is not null ? "Ne peut pas être déplacé d'ici : cet élément sert à Windows ou à un programme."
+        : "Ne peut pas être déplacé d'un bloc : choisissez plutôt un de ses sous-dossiers.";
 
     private static string ShareOf(long size, FolderNode folder)
     {
@@ -517,29 +544,40 @@ public sealed partial class DiskSpaceViewModel : ScreenViewModel
             return gauge;
         }
 
-        var groups = result.Root.Children
-            .GroupBy(c => UsageOf(c.Name))
-            .ToDictionary(g => g.Key, g => g.Sum(c => c.SizeOnDisk));
-        var others = groups.GetValueOrDefault("Autres") + result.Root.OwnFilesSize;
+        long SizeOf(DiskUsage usage) => result.Root.Children.Where(c => DiskUsage.Of(c) == usage).Sum(c => c.SizeOnDisk);
         var gap = gauge.TotalBytes!.Value - gauge.FreeBytes!.Value - result.TotalSizeOnDisk;
-        var segments = new List<GaugeSegment>
-        {
-            new("Dossiers des utilisateurs", groups.GetValueOrDefault("Dossiers des utilisateurs"), GaugeTone.Tree1),
-            new("Programmes", groups.GetValueOrDefault("Programmes"), GaugeTone.Tree2),
-            new("Windows", groups.GetValueOrDefault("Windows"), GaugeTone.Tree3),
-            new("Autres", others, GaugeTone.Tree5),
-            new("Non détaillé", gap, GaugeTone.Tree6),
-        };
+        GaugeSegment[] segments =
+        [
+            Segment(DiskUsage.Users, SizeOf(DiskUsage.Users)),
+            Segment(DiskUsage.Programs, SizeOf(DiskUsage.Programs)),
+            Segment(DiskUsage.Windows, SizeOf(DiskUsage.Windows)),
+            Segment(DiskUsage.Others, SizeOf(DiskUsage.Others) + result.Root.OwnFilesSize),
+            Segment(DiskUsage.Unread, gap),
+        ];
         return gauge with { Segments = [.. segments.Where(s => s.Bytes > gauge.TotalBytes * MinSegmentShare)] };
+
+        static GaugeSegment Segment(DiskUsage usage, long bytes) => new(usage.Label, bytes, usage.Tone);
     }
 
-    private static string UsageOf(string name) => name.ToUpperInvariant() switch
+    /// <summary>Écart avec l'espace occupé selon Windows, en mots simples.</summary>
+    private static string? DescribeGap(ScanResult result)
     {
-        "USERS" => "Dossiers des utilisateurs",
-        "PROGRAM FILES" or "PROGRAM FILES (X86)" or "PROGRAMDATA" => "Programmes",
-        "WINDOWS" or "WINDOWS.OLD" or "$WINDOWS.~BT" or "RECOVERY" => "Windows",
-        _ => "Autres",
-    };
+        if (result.VolumeUsedBytes is not { } used)
+        {
+            return null;
+        }
+
+        var gap = used - result.TotalSizeOnDisk;
+        if (gap < 0)
+        {
+            return ScanTexts.DescribeGap(result);
+        }
+
+        var unread = result.DeniedFolders + result.UnreadableFolders;
+        return $"{Format.Size(gap)} ne sont pas détaillés : "
+            + (unread > 0 ? $"Windows ne laisse pas lire {DiagnosticTexts.Plural(unread, "dossier", "dossiers")}, et il garde " : "Windows garde ")
+            + "aussi de la place pour ses points de restauration et son propre fonctionnement.";
+    }
 
     private async Task ShowInExplorerAsync(string path)
     {
@@ -558,9 +596,9 @@ public sealed partial class DiskSpaceViewModel : ScreenViewModel
         ShowNotice(NoticeKind.Warning, "L'Explorateur n'a pas pu montrer cet élément. Il a peut-être été déplacé ou supprimé depuis l'analyse.");
     }
 
-    private void ProposeMove(string path)
+    private void ProposeMove(string path, bool isFolder)
     {
-        _moveDraft.Propose(path);
+        _moveDraft.Propose(path, isFolder);
         _navigation.Navigate(ScreenId.Move);
     }
 }

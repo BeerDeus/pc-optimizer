@@ -30,4 +30,10 @@
   <SolidColorBrush x:Key="Brush.Tree5" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
   <SolidColorBrush x:Key="Brush.Tree6" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
   <SolidColorBrush x:Key="Brush.SoftBorder" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+  <!-- Limite entre deux parts d'une jauge ou d'une carte, et contour de la sélection en contraste élevé. -->
+  <SolidColorBrush x:Key="Brush.Separator" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+  <SolidColorBrush x:Key="Brush.SelectionBorder" Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}" />
+  <!-- Contrôle inactif : en contraste élevé, seule cette couleur le distingue d'un contrôle actif. -->
+  <SolidColorBrush x:Key="Brush.DisabledText" Color="{DynamicResource {x:Static SystemColors.GrayTextColorKey}}" />
+  <SolidColorBrush x:Key="Brush.DisabledBorder" Color="{DynamicResource {x:Static SystemColors.GrayTextColorKey}}" />
 </ResourceDictionary>
