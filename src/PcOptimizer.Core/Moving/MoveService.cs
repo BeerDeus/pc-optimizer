@@ -678,7 +678,7 @@ public sealed class MoveService(MoveDependencies dependencies) : IMoveService
 
     private void CheckVolume(string path, string? serial, List<string> problems)
     {
-        if (_files.GetVolume(path) is not { } volume || !string.Equals(volume.Serial, serial, StringComparison.OrdinalIgnoreCase))
+        if (_files.GetVolume(MoveNames.Parent(path)) is not { } volume || !string.Equals(volume.Serial, serial, StringComparison.OrdinalIgnoreCase))
         {
             problems.Add($"Le disque {path[..2]} n'est pas branché, ou un autre disque a pris sa place.");
         }
@@ -757,7 +757,7 @@ public sealed class MoveService(MoveDependencies dependencies) : IMoveService
         var free = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
         foreach (var path in new[] { plan.SourcePath, plan.DestinationPath })
         {
-            if (_files.GetVolume(path) is { FreeBytes: { } bytes } volume)
+            if (_files.GetVolume(MoveNames.Parent(path)) is { FreeBytes: { } bytes } volume)
             {
                 free[volume.Root] = bytes;
             }
@@ -768,7 +768,7 @@ public sealed class MoveService(MoveDependencies dependencies) : IMoveService
 
     /// <summary>Mesuré sur le disque, pas additionné ; <c>null</c> si l'espace n'a pas augmenté (autre programme actif).</summary>
     private long? Freed(Run run, string path) =>
-        _files.GetVolume(path) is { FreeBytes: { } after } volume && run.FreeBefore.TryGetValue(volume.Root, out var before) && after >= before
+        _files.GetVolume(MoveNames.Parent(path)) is { FreeBytes: { } after } volume && run.FreeBefore.TryGetValue(volume.Root, out var before) && after >= before
             ? after - before
             : null;
 

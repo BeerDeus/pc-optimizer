@@ -134,13 +134,21 @@ internal sealed class PortableMoveFileSystem(PortableDisk disk, FaultInjector fa
 
     public Dictionary<string, MoveAccess> Accesses { get; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Comme NTFS pour un fichier à plusieurs liens physiques : la liste du dossier n'est pas à jour.</summary>
+    public HashSet<string> StaleListing { get; } = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Corruption silencieuse : modifie un octet de la copie qui vient d'être écrite.</summary>
     public Func<string, bool>? CorruptCopy { get; set; }
 
     public MoveEntry? Find(string path)
     {
         faults.Read();
-        RequireVolume(path);
+        if (!disk.Volumes.ContainsKey(char.ToUpperInvariant(path[0])))
+        {
+            // Comme Windows : sur une lettre sans disque, tout est simplement « introuvable ».
+            return null;
+        }
+
         path = disk.Follow(path, includeSelf: false);
         var host = disk.Host(path);
         return Path.Exists(host) ? Entry(path, host) : null;
@@ -165,7 +173,8 @@ internal sealed class PortableMoveFileSystem(PortableDisk disk, FaultInjector fa
         return
         [
             .. Directory.EnumerateFileSystemEntries(host).Order(StringComparer.Ordinal)
-                .Select(e => Entry(directory.TrimEnd('\\') + '\\' + Path.GetFileName(e), e)),
+                .Select(e => (Path: directory.TrimEnd('\\') + '\\' + Path.GetFileName(e), Host: e))
+                .Select(e => StaleListing.Contains(e.Path) ? Entry(e.Path, e.Host) with { Size = 1 } : Entry(e.Path, e.Host)),
         ];
     }
 

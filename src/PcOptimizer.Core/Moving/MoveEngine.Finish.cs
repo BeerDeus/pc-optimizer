@@ -5,6 +5,8 @@ namespace PcOptimizer.Core.Moving;
 /// <summary>Fin du déplacement : confirmation (les originaux partent) ou retour (les copies partent).</summary>
 internal sealed partial class MoveEngine
 {
+    private const string OriginalsMissing = "L'ancien emplacement n'existe plus : la copie reste en service et rien n'est supprimé.";
+
     /// <summary>
     /// Supprime les originaux dont la copie est relue et identique. Une fois commencé, le retour en arrière n'est plus
     /// proposé : seule la suite l'est, car chaque original absent a sa copie vérifiée.
@@ -86,6 +88,12 @@ internal sealed partial class MoveEngine
 
         if (State.Stage != MoveStage.RollingBack)
         {
+            // Avant d'écrire quoi que ce soit : une fois le retour commencé, la confirmation n'est plus proposée.
+            if (State.KnownFolderNew is not null && files.Find(Plan.SourcePath) is null)
+            {
+                throw new MoveFailedException(OriginalsMissing);
+            }
+
             // Tranché une fois pour toutes, tant que le contenu temporaire est intact.
             var promoted = State.PromoteStarted
                 && (destinationPresent
@@ -140,7 +148,9 @@ internal sealed partial class MoveEngine
 
         if (files.Find(originals) is null)
         {
-            throw new MoveFailedException("L'ancien emplacement n'existe plus : la copie reste en service et rien n'est supprimé.");
+            // Les jumeaux manquent : aucune copie ne sera retirée, et Windows doit continuer à la montrer.
+            Note(moved, OriginalsMissing);
+            return;
         }
 
         journal.Write(new(MoveEvent.KnownFolderRestoreIntent) { Path = previous });
@@ -265,6 +275,11 @@ internal sealed partial class MoveEngine
             foreach (var item in left.Obstacles)
             {
                 Note(At(root, item.Item), leftReason);
+            }
+
+            if (left.Files.Count + left.Links.Count + left.Obstacles.Count == 0)
+            {
+                Note(root, "Des dossiers vides n'ont pas pu être retirés.");
             }
         }
         catch (MoveIOException e)

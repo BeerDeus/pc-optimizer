@@ -84,7 +84,7 @@ internal sealed partial class MoveEngine(
     }
 
     private bool IsVolumePresent(string path, string? serial) =>
-        serial is not null && files.GetVolume(path) is { } volume
+        serial is not null && files.GetVolume(MoveNames.Parent(path)) is { } volume
         && string.Equals(volume.Serial, serial, StringComparison.OrdinalIgnoreCase);
 
     private void RequireAllowed()
@@ -484,13 +484,17 @@ internal sealed partial class MoveEngine(
 
         foreach (var found in tree.Files)
         {
-            if (known.Remove(found.RelativePath, out var file) && file.Status != JobFileStatus.Vanished)
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!known.TryGetValue(found.RelativePath, out var file) || file.Status == JobFileStatus.Vanished)
             {
-                CompareFile(difference, file, found);
-            }
-            else
-            {
+                known.Remove(found.RelativePath);
                 difference.Files.Add(found);
+            }
+            else if (files.Find(At(root, file)) is { } current)
+            {
+                // La liste d'un dossier peut donner une taille ou une date périmée (liens physiques) : seul le fichier fait foi.
+                known.Remove(found.RelativePath);
+                CompareFile(difference, file, new(found.RelativePath, current.Size, current.LastWriteUtc));
             }
         }
 
@@ -600,6 +604,12 @@ internal sealed partial class MoveEngine(
     {
         try
         {
+            if (files.Find(path) is { IsPlainDirectory: true } && files.Probe(path).AlternateStreamBytes > 0)
+            {
+                // Ces données ne sont pas copiées : le dossier qui les porte reste.
+                return false;
+            }
+
             using var directory = files.Open(path, PinMode.Delete);
             if (!directory.Entry.IsPlainDirectory || !WindowsPath.AreEqual(directory.FinalPath, path)
                 || !check(directory.FinalPath).IsAllowed)

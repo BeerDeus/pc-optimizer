@@ -57,8 +57,8 @@ internal sealed class MovePlanner(
         var snapshot = await storage.ReadAsync(cancellationToken).ConfigureAwait(false);
         CheckVolumes(request, source, destination, snapshot);
         await CheckGamesAsync(source, cancellationToken).ConfigureAwait(false);
-        var sourceVolume = files.GetVolume(source);
-        var destinationVolume = files.GetVolume(destination);
+        var sourceVolume = files.GetVolume(MoveNames.Parent(source));
+        var destinationVolume = files.GetVolume(MoveNames.Parent(destination));
         if (sourceVolume is null || destinationVolume is null)
         {
             Block("Le numéro d'identification d'un des deux disques est illisible : impossible de garantir qu'il s'agira du même disque plus tard.");
@@ -436,6 +436,7 @@ internal sealed class MovePlanner(
         long? allocated = 0;
         long streams = 0;
         var hardLinks = 0;
+        var hidden = 0;
         for (var i = 0; i < tree.Files.Count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -458,8 +459,15 @@ internal sealed class MovePlanner(
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var path = directory.Length == 0 ? source : MoveNames.Join(source, directory);
-                Sort(files.Probe(path).Problem, path);
+                var access = files.Probe(path);
+                hidden += access.AlternateStreamBytes > 0 ? 1 : 0;
+                Sort(access.Problem, path);
             }
+        }
+
+        if (hidden > 0)
+        {
+            Warn($"{Format.Count(hidden)} dossier(s) portent des informations cachées ajoutées par un programme : elles ne sont pas copiées, et ces dossiers resteront vides à l'ancien emplacement.");
         }
 
         if (denied.Count > 0)

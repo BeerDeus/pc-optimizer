@@ -23,7 +23,10 @@ internal static class MoveNames
     public static string Join(string directory, string relative) =>
         directory.EndsWith('\\') ? directory + relative : directory + '\\' + relative;
 
-    /// <summary>Le chemin doit être normalisé et ne pas être une racine.</summary>
+    /// <summary>
+    /// Le chemin doit être normalisé et ne pas être une racine. C'est lui qu'il faut interroger pour connaître le volume :
+    /// après la bascule, l'élément lui-même peut être un lien vers l'autre disque.
+    /// </summary>
     public static string Parent(string path)
     {
         var separator = path.LastIndexOf('\\');
@@ -73,7 +76,7 @@ internal static class MoveNames
         }
 
         // TryNormalize accepterait « a/b » comme deux segments.
-        return !name.AsSpan().ContainsAny('\\', '/')
+        return name.Length > 0 && !name.AsSpan().ContainsAny('\\', '/')
             && WindowsPath.TryNormalize(@"C:\" + name, out var normalized) && normalized.Length == name.Length + 3;
     }
 
