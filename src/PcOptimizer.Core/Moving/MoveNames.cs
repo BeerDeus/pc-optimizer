@@ -54,6 +54,14 @@ internal static class MoveNames
         return WithSuffix(stem, string.Create(CultureInfo.InvariantCulture, $" ({number}){extension}"));
     }
 
+    /// <summary>« rapport.txt » → « rapport (copie précédente).txt ».</summary>
+    public static string PreviousCopy(string name)
+    {
+        var dot = name.LastIndexOf('.');
+        var (stem, extension) = dot > 0 ? (name[..dot], name[dot..]) : (name, string.Empty);
+        return WithSuffix(stem, " (copie précédente)" + extension);
+    }
+
     /// <summary>
     /// Faux pour un nom que Windows réinterpréterait (« NUL », point final…) ou qui n'est pas du texte valide :
     /// il ne pourrait pas être écrit fidèlement dans le journal.

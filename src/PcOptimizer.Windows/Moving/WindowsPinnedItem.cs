@@ -18,12 +18,14 @@ internal sealed unsafe class WindowsPinnedItem : IPinnedItem
     private readonly PinnedEntry _entry;
     private readonly SafeFileHandle? _fromDisk;
     private readonly bool _canDelete;
+    private readonly bool _wantsDisk;
 
-    private WindowsPinnedItem(PinnedEntry entry, SafeFileHandle? fromDisk, bool canDelete)
+    private WindowsPinnedItem(PinnedEntry entry, SafeFileHandle? fromDisk, PinMode mode)
     {
         _entry = entry;
         _fromDisk = fromDisk;
-        _canDelete = canDelete;
+        _canDelete = mode == PinMode.Delete;
+        _wantsDisk = mode == PinMode.ReadFromDisk;
         Entry = ToEntry(entry);
     }
 
@@ -32,6 +34,8 @@ internal sealed unsafe class WindowsPinnedItem : IPinnedItem
     public string FinalPath => _entry.FinalPath;
 
     public string Identity => $"{_entry.VolumeSerial:X8}:{_entry.FileId:X16}";
+
+    public bool IsReadFromDisk { get; private set; }
 
     internal SafeFileHandle Handle => _entry.Handle;
 
@@ -66,7 +70,7 @@ internal sealed unsafe class WindowsPinnedItem : IPinnedItem
                 fromDisk = OpenUnbuffered(entry);
             }
 
-            return new(entry, fromDisk, mode == PinMode.Delete);
+            return new(entry, fromDisk, mode);
         }
         catch
         {
@@ -120,10 +124,11 @@ internal sealed unsafe class WindowsPinnedItem : IPinnedItem
             try
             {
                 var (size, hash) = Hash(_fromDisk ?? _entry.Handle, buffer, bytesRead, cancellationToken);
+                IsReadFromDisk = _fromDisk is not null;
                 Dictionary<string, string>? streams = null;
                 foreach (var (name, _) in AlternateStreams(_entry.Handle, FinalPath))
                 {
-                    using var stream = OpenStream(FinalPath, name, FileNative.GenericRead);
+                    using var stream = OpenStreamForReading(name);
                     (streams ??= new(StringComparer.OrdinalIgnoreCase))[name] = Hash(stream, buffer, null, cancellationToken).Hash;
                 }
 
@@ -204,7 +209,25 @@ internal sealed unsafe class WindowsPinnedItem : IPinnedItem
         }
     }
 
-    public static SafeFileHandle OpenStream(string path, string stream, uint access)
+    private SafeFileHandle OpenStreamForReading(string name)
+    {
+        if (_wantsDisk)
+        {
+            try
+            {
+                return OpenStream(FinalPath, name, FileNative.GenericRead, MoveNative.FlagNoBuffering);
+            }
+            catch (MoveIOException e) when (e.Kind == MoveErrorKind.Other)
+            {
+                // Lecture directe refusée pour ce flux : elle se fait par la mémoire de Windows, et on le dit.
+                IsReadFromDisk = false;
+            }
+        }
+
+        return OpenStream(FinalPath, name, FileNative.GenericRead);
+    }
+
+    public static SafeFileHandle OpenStream(string path, string stream, uint access, uint extraFlags = 0)
     {
         var handle = FileNative.CreateFile(
             ExtendedPath.Add(path) + stream,
@@ -212,7 +235,7 @@ internal sealed unsafe class WindowsPinnedItem : IPinnedItem
             FileNative.ShareAll,
             0,
             FileNative.OpenExisting,
-            FileNative.FlagOpenNoRecall | FileNative.FlagSequentialScan,
+            FileNative.FlagOpenNoRecall | FileNative.FlagSequentialScan | extraFlags,
             0);
         if (!handle.IsInvalid)
         {

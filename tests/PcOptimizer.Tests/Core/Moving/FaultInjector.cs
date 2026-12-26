@@ -44,6 +44,17 @@ internal sealed class FaultInjector
         }
     }
 
+    /// <summary>Appelé une fois, au moment de la coupure : le cache des disques est perdu.</summary>
+    public Action? PowerLost { get; set; }
+
+    /// <summary>Coupe maintenant, depuis un rappel.</summary>
+    public void Kill()
+    {
+        Dead = true;
+        PowerLost?.Invoke();
+        throw new CrashException();
+    }
+
     public void Write(string name, Action effect, Action? torn = null)
     {
         Read();
@@ -58,16 +69,14 @@ internal sealed class FaultInjector
                 torn?.Invoke();
             }
 
-            Dead = true;
-            throw new CrashException();
+            Kill();
         }
 
         effect();
         AfterEffect?.Invoke(operation, name);
         if (operation == CrashAt)
         {
-            Dead = true;
-            throw new CrashException();
+            Kill();
         }
     }
 }

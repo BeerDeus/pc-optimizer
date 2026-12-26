@@ -367,6 +367,8 @@ public class WindowsMoveServiceTests
 
             public string Identity => inner.Identity;
 
+            public bool IsReadFromDisk => inner.IsReadFromDisk;
+
             public FileFingerprint ComputeFingerprint(Action<long>? bytesRead, CancellationToken cancellationToken) =>
                 inner.ComputeFingerprint(bytesRead, cancellationToken);
 

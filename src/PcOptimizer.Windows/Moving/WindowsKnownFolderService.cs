@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
+using Microsoft.Win32;
 using PcOptimizer.Core.Moving;
 using PcOptimizer.Core.Safety;
 using PcOptimizer.Windows.Interop;
@@ -11,6 +12,8 @@ public sealed class WindowsKnownFolderService(ISystemLocationsProvider locations
 {
     // KF_FLAG_DONT_VERIFY : l'emplacement enregistré, même si le dossier est absent (disque débranché).
     private const uint DoNotVerify = 0x4000;
+
+    private const string UserShellFolders = @"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders";
 
     private static readonly Dictionary<KnownFolderId, (Guid Id, string Name)> Folders = new()
     {
@@ -74,6 +77,13 @@ public sealed class WindowsKnownFolderService(ISystemLocationsProvider locations
         if (result != 0)
         {
             throw new IOException("Emplacement refusé : " + Reason(result));
+        }
+
+        // Windows n'écrit le registre sur le disque que plus tard : une coupure dans l'intervalle annulerait ce changement.
+        using var key = Registry.CurrentUser.OpenSubKey(UserShellFolders);
+        if (key is not null)
+        {
+            _ = MoveNative.RegFlushKey(key.Handle);
         }
     }
 

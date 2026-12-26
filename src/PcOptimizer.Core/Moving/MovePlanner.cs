@@ -54,6 +54,7 @@ internal sealed class MovePlanner(
         CheckKind(request, source);
         CheckOpenJobs(source, destination, openJobs);
         CheckOneDrive(source, destination);
+        CheckOtherSync(source, destination);
         var snapshot = await storage.ReadAsync(cancellationToken).ConfigureAwait(false);
         CheckVolumes(request, source, destination, snapshot);
         await CheckGamesAsync(source, cancellationToken).ConfigureAwait(false);
@@ -206,11 +207,20 @@ internal sealed class MovePlanner(
                 return null;
             }
 
-            var isRoot = WindowsPath.IsRoot(directory);
-            if (!isRoot && files.Find(directory) is not { IsPlainDirectory: true })
+            if (!WindowsPath.IsRoot(directory))
             {
-                Block("Le dossier de destination n'existe pas.");
-                return null;
+                if (files.Find(directory) is not { IsPlainDirectory: true } home)
+                {
+                    Block("Le dossier de destination n'existe pas.");
+                    return null;
+                }
+
+                if (home.IsEncrypted)
+                {
+                    // Tout fichier créé ici serait chiffré avec la clé de cette session Windows, à l'insu de l'utilisateur.
+                    Block("Le dossier de destination est chiffré par Windows : vos fichiers y deviendraient illisibles après une réinstallation. Choisissez un autre dossier.");
+                    return null;
+                }
             }
 
             var wanted = MoveNames.Join(directory, MoveNames.Leaf(source));
@@ -317,6 +327,19 @@ internal sealed class MovePlanner(
         if (oneDrive.FindOneDriveRoot(destination) is not null)
         {
             Block("La destination est dans votre dossier OneDrive : tout y serait envoyé en ligne. Choisissez un autre dossier.");
+        }
+    }
+
+    private void CheckOtherSync(string source, string destination)
+    {
+        if (SyncFolders.Find(files, source) is { } from)
+        {
+            Warn($"« {from} » semble synchronisé avec un service en ligne (Dropbox, Google Drive…). Supprimer les originaux à la fin du déplacement les supprimera sans doute aussi en ligne et sur vos autres appareils. Changez plutôt l'emplacement dans les réglages de ce service.");
+        }
+
+        if (SyncFolders.Find(files, MoveNames.Parent(destination) is var home && WindowsPath.IsRoot(home) ? destination : home) is { } to)
+        {
+            Warn($"« {to} » semble synchronisé avec un service en ligne : vos fichiers y seront envoyés, y compris vers vos autres appareils.");
         }
     }
 
@@ -524,7 +547,7 @@ internal sealed class MovePlanner(
         }
     }
 
-    private static string Examples(IReadOnlyList<string> items)
+    internal static string Examples(IReadOnlyList<string> items)
     {
         var shown = string.Join(", ", items.Take(MaxListed).Select(i => $"« {i} »"));
         return items.Count > MaxListed ? $"{shown} et {Format.Count(items.Count - MaxListed)} autre(s)." : shown + ".";

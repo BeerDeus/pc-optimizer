@@ -5,6 +5,9 @@ public sealed class FileMoveJournalStorage(string directory) : IMoveJournalStora
 {
     private const string Extension = ".jsonl";
 
+    /// <summary>Tests seulement : simule un disque plein avant chaque écriture de ligne.</summary>
+    internal Action? BeforeWrite { get; init; }
+
     public IReadOnlyList<Guid> List() =>
         !Directory.Exists(directory)
             ? []
@@ -41,10 +44,23 @@ public sealed class FileMoveJournalStorage(string directory) : IMoveJournalStora
         }
     }
 
-    public IMoveJournalFile Create(Guid job)
+    public IMoveJournalFile Create(Guid job, long reservedBytes)
     {
         Directory.CreateDirectory(directory);
-        return OpenFile(job, FileMode.CreateNew);
+        var file = OpenFile(job, FileMode.CreateNew);
+        try
+        {
+            // SetLength suffit : NTFS attribue aussitôt les blocs d'un fichier ordinaire.
+            using var reserve = new FileStream(ReservePath(job), FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            reserve.SetLength(reservedBytes);
+            return file;
+        }
+        catch
+        {
+            file.ReleaseReserve();
+            file.Dispose();
+            throw;
+        }
     }
 
     public IMoveJournalFile Open(Guid job) => OpenFile(job, FileMode.Open);
@@ -67,6 +83,7 @@ public sealed class FileMoveJournalStorage(string directory) : IMoveJournalStora
             try
             {
                 File.Move(JournalPath(job), destination, overwrite: false);
+                DeleteReserve(ReservePath(job));
                 return destination;
             }
             catch (IOException) when (File.Exists(destination))
@@ -89,7 +106,7 @@ public sealed class FileMoveJournalStorage(string directory) : IMoveJournalStora
         {
             var stream = new FileStream(
                 JournalPath(job), mode, FileAccess.ReadWrite, FileShare.Read, bufferSize: 0, FileOptions.WriteThrough);
-            return new JournalFile(stream, guard);
+            return new JournalFile(stream, guard, ReservePath(job), BeforeWrite);
         }
         catch
         {
@@ -114,7 +131,21 @@ public sealed class FileMoveJournalStorage(string directory) : IMoveJournalStora
 
     private string JournalPath(Guid job) => Path.Combine(directory, job.ToString("N") + Extension);
 
+    private string ReservePath(Guid job) => Path.Combine(directory, job.ToString("N") + ".reserve");
+
     private string LockPath(Guid job) => Path.Combine(directory, job.ToString("N") + ".lock");
+
+    private static void DeleteReserve(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Fichier de l'application, sans contenu : le seul inconvénient est l'espace qu'il occupe encore.
+        }
+    }
 
     private static byte[] ReadFully(FileStream stream)
     {
@@ -124,7 +155,7 @@ public sealed class FileMoveJournalStorage(string directory) : IMoveJournalStora
         return bytes;
     }
 
-    private sealed class JournalFile(FileStream stream, IDisposable guard) : IMoveJournalFile
+    private sealed class JournalFile(FileStream stream, IDisposable guard, string reservePath, Action? beforeWrite) : IMoveJournalFile
     {
         public byte[] ReadAll() => ReadFully(stream);
 
@@ -136,7 +167,26 @@ public sealed class FileMoveJournalStorage(string directory) : IMoveJournalStora
 
         public void Append(ReadOnlySpan<byte> line)
         {
-            stream.Position = stream.Length;
+            var end = stream.Length;
+            try
+            {
+                Write(line, end);
+            }
+            catch (IOException) when (File.Exists(reservePath))
+            {
+                // Disque sans doute plein : l'espace réservé est rendu, puis la ligne est réécrite depuis son début.
+                ReleaseReserve();
+                Write(line, end);
+            }
+        }
+
+        public void ReleaseReserve() => DeleteReserve(reservePath);
+
+        private void Write(ReadOnlySpan<byte> line, long position)
+        {
+            beforeWrite?.Invoke();
+            stream.SetLength(position);
+            stream.Position = position;
             stream.Write(line);
             stream.Flush(flushToDisk: true);
         }

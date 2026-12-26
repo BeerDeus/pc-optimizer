@@ -5,7 +5,7 @@ using PcOptimizer.Core.Safety;
 
 namespace PcOptimizer.Core.Moving;
 
-/// <summary>Arrêt propre avec une explication pour l'utilisateur. Rien n'a été perdu.</summary>
+/// <summary>Arrêt propre, entre deux effets, avec une explication pour l'utilisateur.</summary>
 internal sealed class MoveFailedException(string message, Exception? inner = null) : IOException(message, inner);
 
 /// <summary>
@@ -28,25 +28,32 @@ internal sealed partial class MoveEngine(
 
     private MovePlan Plan => State.Plan;
 
+    /// <summary>Faux si une copie n'a pu être relue qu'à travers la mémoire de Windows.</summary>
+    public bool CopiesReadFromDisk { get; private set; } = true;
+
+    /// <summary>Copies différentes de l'original parce qu'elles étaient déjà en service.</summary>
+    public int ChangedCopies { get; private set; }
+
     /// <summary>Copie, vérification, nom final, bascule. S'arrête à <see cref="MoveStage.AwaitingConfirmation"/>.</summary>
     /// <param name="resuming">Vrai après une interruption : tout ce qui était « fait » est revérifié.</param>
     /// <param name="cancellationToken">Pris en compte jusqu'à la bascule, qui est brève et va toujours à son terme.</param>
     public void RunForward(bool resuming, CancellationToken cancellationToken)
     {
-        if (State.Stage is not (MoveStage.Planned or MoveStage.Copying or MoveStage.Verified or MoveStage.Promoted))
+        if (State.Stage is not (MoveStage.Planned or MoveStage.Copying or MoveStage.Verified or MoveStage.Promoted or MoveStage.AwaitingConfirmation))
         {
             throw new MoveFailedException("Ce déplacement n'est plus à l'étape de copie.");
         }
 
         RequireVolumes();
         RequireAllowed();
+        RepairPromotion();
         if (!IsPromoted())
         {
             EnsureContainer();
             EnsureTree();
             if (resuming)
             {
-                RecheckCopies(cancellationToken);
+                RecheckPartialCopies(cancellationToken);
             }
 
             CopyPending(cancellationToken);
@@ -55,8 +62,14 @@ internal sealed partial class MoveEngine(
             journal.Write(new(MoveEvent.Verified));
             Promote(cancellationToken);
         }
+        else
+        {
+            SealPromotion();
+            RecheckPromotedCopies(cancellationToken);
+        }
 
         RemoveContainer();
+        RequireVolumes();
         Switch();
         journal.Write(new(MoveEvent.Switched));
     }
@@ -116,10 +129,99 @@ internal sealed partial class MoveEngine(
             return false;
         }
 
-        return files.Find(State.DestinationPath) is not null
-            ? true
-            : throw new MoveFailedException(
-                "La copie est introuvable sur le disque de destination. Vos fichiers d'origine sont toujours là : annulez ce déplacement.");
+        if (files.Find(State.DestinationPath) is not null)
+        {
+            return true;
+        }
+
+        RequireVolumes();
+        throw new MoveFailedException("La copie est introuvable sur le disque de destination : annulez ce déplacement.");
+    }
+
+    /// <summary>
+    /// Une coupure de courant peut effacer le renommage final sur le disque cible alors que le journal, sur un autre disque,
+    /// le dit fait et que la suite s'est appuyée dessus. Le contenu est alors resté dans le dossier temporaire : on le renomme.
+    /// </summary>
+    private void RepairPromotion()
+    {
+        var wasPromoted = State.Stage is MoveStage.Promoted or MoveStage.AwaitingConfirmation or MoveStage.DeletingOriginals
+            || (State.Stage == MoveStage.RollingBack && State.RollbackOfPromoted);
+        if (!wasPromoted || files.Find(State.PayloadPath) is null)
+        {
+            return;
+        }
+
+        if (files.Find(State.DestinationPath) is not null)
+        {
+            throw new MoveFailedException($"Un autre élément occupe la place de la copie : {State.DestinationPath}. Renommez-le, puis reprenez.");
+        }
+
+        Require(guard.CheckMoveDestination(State.DestinationPath));
+        journal.Write(new(MoveEvent.PromoteRepaired) { Path = State.DestinationPath });
+        files.Rename(State.PayloadPath, State.DestinationPath);
+        SealPromotion();
+    }
+
+    private void SealPromotion()
+    {
+        if (files.Find(State.PartialPath) is { IsPlainDirectory: true })
+        {
+            Seal(State.SealPath, deleteAfter: false);
+        }
+    }
+
+    /// <summary>
+    /// Avant de clore le journal : les derniers renommages et suppressions des deux disques sont physiquement écrits. Sans
+    /// cela, une coupure pourrait les effacer alors que plus rien ne les surveille.
+    /// </summary>
+    private void SealBothSides()
+    {
+        Seal(State.OriginalAsidePath + ".fin", deleteAfter: true);
+        if (IsVolumePresent(Plan.DestinationPath, Plan.DestinationVolumeSerial))
+        {
+            Seal(State.PartialPath + ".fin", deleteAfter: true);
+        }
+    }
+
+    /// <summary>
+    /// Un renommage ou une suppression n'est écrit physiquement que plus tard, mais toujours avant le contenu d'un fichier
+    /// créé ensuite sur le même disque et vidé. Créer un petit fichier suffit donc à tout fixer.
+    /// </summary>
+    private void Seal(string path, bool deleteAfter)
+    {
+        try
+        {
+            RemoveSeal(path);
+            if (files.Find(path) is not null)
+            {
+                return;
+            }
+
+            files.WriteNewFile(path, MarkerContent());
+            if (deleteAfter)
+            {
+                RemoveSeal(path);
+            }
+        }
+        catch (MoveIOException)
+        {
+            // Dossier parent protégé ou disque plein. Seule une coupure dans les secondes qui suivent aurait un effet, sans
+            // perte de fichier : la reprise regarde toujours le disque.
+        }
+    }
+
+    private void RemoveSeal(string path)
+    {
+        if (files.Find(path) is not { IsPlainFile: true } entry || entry.Size > MarkerContent().Length)
+        {
+            return;
+        }
+
+        using var seal = files.Open(path, PinMode.Delete);
+        if (WindowsPath.AreEqual(seal.FinalPath, path) && guard.CheckMoveDestination(seal.FinalPath).IsAllowed)
+        {
+            seal.Delete();
+        }
     }
 
     private byte[] MarkerContent() =>
@@ -228,35 +330,54 @@ internal sealed partial class MoveEngine(
     }
 
     /// <summary>Après une interruption, une copie « faite » n'est crue que relue.</summary>
-    private void RecheckCopies(CancellationToken cancellationToken)
+    private void RecheckPartialCopies(CancellationToken cancellationToken)
     {
-        progress.Start("Vérification de ce qui est déjà copié", State.Files.Where(f => f.Status == JobFileStatus.Copied).Sum(f => f.Size));
-        foreach (var file in State.Files)
+        foreach (var file in FindDamagedCopies(State.PayloadPath, cancellationToken))
         {
-            if (file.Status != JobFileStatus.Copied)
+            journal.Write(new(MoveEvent.CopyDiscardIntent) { Index = file.Index });
+        }
+    }
+
+    /// <summary>
+    /// Même contrôle quand la copie porte déjà son nom final. Avant la bascule, un écart est un échec. Après, l'utilisateur
+    /// a pu travailler dessus : l'écart est signalé, et la confirmation gardera l'original.
+    /// </summary>
+    private void RecheckPromotedCopies(CancellationToken cancellationToken)
+    {
+        var isInService = IsSwitched();
+        foreach (var file in FindDamagedCopies(State.DestinationPath, cancellationToken))
+        {
+            if (!isInService)
             {
-                continue;
+                throw new MoveFailedException(
+                    $"« {file.RelativePath} » a changé ou disparu dans la copie avant sa mise en service. Annulez ce déplacement, puis recommencez.");
             }
 
+            ChangedCopies++;
+            Note(file.RelativePath, "La copie a changé depuis sa mise en service : elle est différente de l'original.");
+        }
+    }
+
+    private IEnumerable<JobFile> FindDamagedCopies(string root, CancellationToken cancellationToken)
+    {
+        progress.Start("Vérification de ce qui est déjà copié", State.Files.Where(f => f.Status == JobFileStatus.Copied).Sum(f => f.Size));
+        foreach (var file in State.Files.Where(f => f.Status == JobFileStatus.Copied).ToList())
+        {
             cancellationToken.ThrowIfCancellationRequested();
             progress.Item(file.RelativePath);
-            if (!IsCopyIntact(file, cancellationToken))
+            if (!IsCopyIntact(root, file, cancellationToken))
             {
-                journal.Write(new(MoveEvent.CopyDiscardIntent) { Index = file.Index });
+                RequireVolumes();
+                yield return file;
             }
         }
     }
 
-    private bool IsCopyIntact(JobFile file, CancellationToken cancellationToken)
+    private bool IsCopyIntact(string root, JobFile file, CancellationToken cancellationToken)
     {
-        var path = At(State.PayloadPath, file);
-        if (files.Find(path) is not { IsPlainFile: true } entry || entry.Size != file.Size || file.Fingerprint is null)
-        {
-            return false;
-        }
-
-        using var copy = files.Open(path, PinMode.ReadFromDisk);
-        return file.Fingerprint.Matches(copy.ComputeFingerprint(progress.Add, cancellationToken));
+        var path = At(root, file);
+        return files.Find(path) is { IsPlainFile: true } entry && entry.Size == file.Size && file.Fingerprint is not null
+            && file.Fingerprint.Matches(ReadCopy(path, cancellationToken));
     }
 
     private void CopyPending(CancellationToken cancellationToken)
@@ -306,13 +427,24 @@ internal sealed partial class MoveEngine(
         var source = At(Plan.SourcePath, file);
         var destination = At(State.PayloadPath, file);
         var changed = false;
+
+        // Copie fidèle d'une version déjà remplacée à la source, faite par un essai précédent.
+        FileFingerprint? outdated = null;
+        var hasCopied = false;
         for (var attempt = 1; attempt <= MaxCopyAttempts; attempt++)
         {
             var entry = files.Find(source);
             if (entry is null)
             {
-                Vanished(file, destination);
-                return;
+                // Un disque débranché rend tout « introuvable » : ce n'est pas un fichier supprimé.
+                RequireVolumes();
+                if (files.Find(source) is null)
+                {
+                    Vanished(file, destination);
+                    return;
+                }
+
+                continue;
             }
 
             if (!entry.IsPlainFile || MoveTree.Obstacle(entry) is not null)
@@ -320,24 +452,22 @@ internal sealed partial class MoveEngine(
                 throw new MoveFailedException($"« {file.RelativePath} » a été remplacé par un élément qui ne peut pas être copié.");
             }
 
-            DiscardPartial(file, destination);
+            // L'original d'abord : s'il est illisible, l'exemplaire déjà copié ne doit pas bouger.
             using var pinned = files.Open(source, PinMode.Read);
             if (!WindowsPath.AreEqual(pinned.FinalPath, source) || !pinned.Entry.IsPlainFile)
             {
                 throw new MoveFailedException($"« {file.RelativePath} » a changé d'emplacement pendant la copie.");
             }
 
+            MakeRoom(file, pinned, destination, outdated, isOwnFragment: hasCopied, cancellationToken);
+            hasCopied = true;
             files.CopyFile(pinned, destination, progress.Add, cancellationToken);
             var original = pinned.ComputeFingerprint(progress.Add, cancellationToken);
-            FileFingerprint copied;
-            using (var copy = files.Open(destination, PinMode.ReadFromDisk))
-            {
-                copied = copy.ComputeFingerprint(progress.Add, cancellationToken);
-            }
-
+            var copied = ReadCopy(destination, cancellationToken);
             changed = files.Find(source) is not { } after
                 || after.Size != pinned.Entry.Size || after.LastWriteUtc != pinned.Entry.LastWriteUtc;
-            if (!changed && original.Matches(copied))
+            var isFaithful = original.Matches(copied);
+            if (!changed && isFaithful)
             {
                 journal.Write(new(MoveEvent.CopyDone)
                 {
@@ -348,11 +478,21 @@ internal sealed partial class MoveEngine(
                 });
                 return;
             }
+
+            outdated = isFaithful ? original : null;
         }
 
         throw new MoveFailedException(changed
             ? $"« {file.RelativePath} » est modifié en permanence par un programme. Fermez-le puis reprenez."
             : $"La copie de « {file.RelativePath} » est différente de l'original, {MaxCopyAttempts} fois de suite. Le disque de destination est peut-être défectueux.");
+    }
+
+    private FileFingerprint ReadCopy(string path, CancellationToken cancellationToken)
+    {
+        using var copy = files.Open(path, PinMode.ReadFromDisk);
+        var fingerprint = copy.ComputeFingerprint(progress.Add, cancellationToken);
+        CopiesReadFromDisk &= copy.IsReadFromDisk;
+        return fingerprint;
     }
 
     private void Vanished(JobFile file, string destination)
@@ -368,22 +508,77 @@ internal sealed partial class MoveEngine(
     }
 
     /// <summary>
-    /// Retire un exemplaire du dossier temporaire du déplacement. Exception encadrée à <see cref="PairedDeletion"/> :
-    /// l'exemplaire peut être incomplet, donc différent, mais l'original doit être en place.
+    /// Libère la place d'une copie à refaire. L'exemplaire présent n'est retiré que si l'original, tenu ouvert, contient
+    /// toujours ce qui avait été copié. Sinon cet exemplaire est peut-être le dernier de sa version : il change de nom.
     /// </summary>
-    /// <returns>Faux si l'exemplaire a été conservé, faute d'original.</returns>
-    private bool DiscardPartial(JobFile file, string path)
+    private void MakeRoom(
+        JobFile file, IPinnedItem original, string destination, FileFingerprint? outdated, bool isOwnFragment, CancellationToken cancellationToken)
     {
-        if (files.Find(path) is null)
+        var validated = outdated ?? file.Fingerprint;
+        var isUnchanged = original.Entry.Size == file.Size && original.Entry.LastWriteUtc == file.LastWriteUtc;
+        if (files.Find(destination) is not null)
         {
-            return true;
+            if (State.SetAside.Contains(file.RelativePath))
+            {
+                throw new MoveFailedException($"« {file.RelativePath} » porte le nom d'une copie précédente gardée par sécurité. Renommez l'original.");
+            }
+
+            var isRedundant = validated is null
+                ? isUnchanged || isOwnFragment
+                : original.ComputeFingerprint(null, cancellationToken).Covers(validated);
+            if (isRedundant)
+            {
+                DiscardFragment(destination);
+            }
+            else
+            {
+                SetAside(file, destination, validated is not null);
+            }
         }
 
-        if (files.Find(At(Plan.SourcePath, file)) is not { IsPlainFile: true })
+        if (file.Fingerprint is not null || !isUnchanged)
         {
-            return false;
+            journal.Write(new(MoveEvent.CopyCleared)
+            {
+                Index = file.Index,
+                Size = original.Entry.Size,
+                LastWriteUtc = original.Entry.LastWriteUtc,
+            });
         }
+    }
 
+    private void SetAside(JobFile file, string destination, bool isComplete)
+    {
+        // Un fichier seul est copié sous un nom technique : l'exemplaire gardé reprend le sien, dans le dossier temporaire.
+        var name = MoveNames.PreviousCopy(MoveNames.Leaf(Plan.IsDirectory ? file.RelativePath : Plan.SourcePath));
+        var known = State.Files.Select(f => f.RelativePath).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var folder = MoveNames.Parent(destination);
+        var relativeFolder = Plan.IsDirectory && file.RelativePath.Contains('\\', StringComparison.Ordinal) ? MoveNames.Parent(file.RelativePath) : string.Empty;
+        string place, relative;
+        var number = 1;
+        do
+        {
+            var candidate = number == 1 ? name : MoveNames.Numbered(name, number, isDirectory: false);
+            place = MoveNames.Join(folder, candidate);
+            relative = relativeFolder.Length == 0 ? candidate : MoveNames.Join(relativeFolder, candidate);
+            number++;
+        }
+        while (known.Contains(relative) || files.Find(place) is not null);
+
+        journal.Write(new(MoveEvent.CopySetAside)
+        {
+            Index = file.Index,
+            Path = relative,
+            Issue = new(
+                Plan.IsDirectory ? relative : place,
+                $"L'original a changé depuis : la copie précédente{(isComplete ? string.Empty : ", peut-être incomplète,")} est gardée sous ce nom."),
+        });
+        files.Rename(destination, place);
+    }
+
+    /// <summary>Retire un exemplaire du dossier temporaire du déplacement, et de nulle part ailleurs.</summary>
+    private void DiscardFragment(string path)
+    {
         using var partial = files.Open(path, PinMode.Delete);
         if (!partial.Entry.IsPlainFile || !WindowsPath.AreEqual(partial.FinalPath, path)
             || !WindowsPath.IsStrictlyUnder(partial.FinalPath, State.PartialPath))
@@ -393,7 +588,6 @@ internal sealed partial class MoveEngine(
 
         Require(guard.CheckMoveDestination(partial.FinalPath));
         partial.Delete();
-        return true;
     }
 
     /// <summary>
@@ -406,6 +600,7 @@ internal sealed partial class MoveEngine(
         {
             progress.Step("Recherche de fichiers modifiés pendant la copie");
             var difference = Compare(Plan.SourcePath, cancellationToken);
+            RequireVolumes();
             foreach (var gone in difference.Gone.Where(f => !State.Issues.Any(i => i.Item == f.RelativePath)))
             {
                 Note(gone.RelativePath, "Supprimé de l'emplacement d'origine pendant la copie. La copie est conservée.");
@@ -457,6 +652,7 @@ internal sealed partial class MoveEngine(
     private Difference Compare(string root, CancellationToken cancellationToken)
     {
         var entry = files.Find(root);
+        RequireVolumes();
         if (entry is null || (Plan.IsDirectory ? !entry.IsPlainDirectory : !entry.IsPlainFile))
         {
             throw new MoveFailedException("L'élément d'origine a été supprimé ou remplacé pendant la copie. La copie déjà faite est conservée.");
@@ -564,6 +760,7 @@ internal sealed partial class MoveEngine(
             Note(State.DestinationPath, "Le nom prévu a été pris entre-temps : la copie porte ce nom.");
         }
 
+        SealPromotion();
         journal.Write(new(MoveEvent.PromoteDone));
     }
 
@@ -587,6 +784,7 @@ internal sealed partial class MoveEngine(
                 }
             }
 
+            RemoveSeal(State.SealPath);
             if (!DeleteDirectory(State.PartialPath, guard.CheckMoveDestination))
             {
                 Note(State.PartialPath, "Le dossier de copie temporaire contient encore des éléments : il est laissé en place.");

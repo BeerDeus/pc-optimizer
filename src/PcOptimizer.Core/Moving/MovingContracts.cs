@@ -37,7 +37,10 @@ public interface IKnownFolderService
 
     string GetPath(KnownFolderId id);
 
-    /// <summary>SHSetKnownFolderPath : change l'emplacement enregistré, ne déplace aucun fichier.</summary>
+    /// <summary>
+    /// SHSetKnownFolderPath : change l'emplacement enregistré, ne déplace aucun fichier. Physiquement écrit au retour, pour
+    /// résister à une coupure de courant.
+    /// </summary>
     void SetPath(KnownFolderId id, string path);
 }
 

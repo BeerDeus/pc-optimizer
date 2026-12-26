@@ -175,6 +175,9 @@ internal static unsafe partial class MoveNative
     public static partial int SetNamedSecurityInfo(
         string path, int objectType, uint information, nint owner, nint group, byte* dacl, nint sacl);
 
+    [LibraryImport("advapi32.dll")]
+    public static partial int RegFlushKey(SafeRegistryHandle key);
+
     [LibraryImport("shell32.dll")]
     public static partial int SHGetKnownFolderPath(in Guid folder, uint flags, nint token, out nint path);
 
