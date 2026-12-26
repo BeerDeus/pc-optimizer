@@ -64,7 +64,9 @@ internal static class ElevatedProtocol
         AllowDuplicateProperties = false,
         RespectNullableAnnotations = true,
         RespectRequiredConstructorParameters = true,
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+
+        // Les valeurs absentes sont écrites « null » : la lecture stricte refuse tout champ manquant.
+        DefaultIgnoreCondition = JsonIgnoreCondition.Never,
         Converters = { new StrictEnumConverterFactory() },
     };
 

@@ -23,7 +23,7 @@
                   BorderBrush="{DynamicResource Brush.SoftBorder}">
             <StackPanel Orientation="Horizontal">
               <c:Icon Kind="{TemplateBinding c:Ui.Icon}" Size="16" Margin="0,0,5,0" VerticalAlignment="Center" />
-              <TextBlock Text="{TemplateBinding Text}" FontWeight="SemiBold" VerticalAlignment="Center" />
+              <c:ReadableText Text="{TemplateBinding Text}" FontWeight="SemiBold" VerticalAlignment="Center" />
             </StackPanel>
           </Border>
         </ControlTemplate>
@@ -75,7 +75,7 @@
       <!-- La même barre, en miniature : la légende montre donc exactement la couleur et les hachures utilisées. -->
       <c:GaugeBar Style="{StaticResource Gauge.Bar}" Width="14" Height="14" Margin="0,0,8,0" VerticalAlignment="Center"
                   Segments="{Binding Segments, Mode=OneWay}" Total="{Binding Total, Mode=OneWay}" Level="{Binding Level, Mode=OneWay}" />
-      <TextBlock Style="{StaticResource Text.Caption}" Text="{Binding Text, Mode=OneWay}" VerticalAlignment="Center" />
+      <c:ReadableText Style="{StaticResource Text.Caption}" Text="{Binding Text, Mode=OneWay}" VerticalAlignment="Center" />
     </StackPanel>
   </DataTemplate>
   <Style TargetType="c:DiskGauge">
@@ -93,18 +93,18 @@
                             Visibility="{Binding LevelText, Converter={StaticResource VisibleWhen}}">
                   <c:Icon x:Name="LevelIcon" Kind="Attention" Size="16" Margin="12,0,4,0" VerticalAlignment="Center"
                           Foreground="{DynamicResource Brush.RiskMedium}" />
-                  <TextBlock x:Name="LevelLabel" Style="{StaticResource Text.Caption}" FontWeight="SemiBold" Text="{Binding LevelText}"
+                  <c:ReadableText x:Name="LevelLabel" Style="{StaticResource Text.Caption}" FontWeight="SemiBold" Text="{Binding LevelText}"
                              Foreground="{DynamicResource Brush.RiskMedium}" />
                 </StackPanel>
-                <TextBlock Style="{StaticResource Text.Body}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis">
+                <c:ReadableText Style="{StaticResource Text.Body}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis">
                   <Run FontWeight="SemiBold" Text="{Binding Title, Mode=OneWay}" />
                   <Run Foreground="{DynamicResource Brush.TextSecondary}" Text="{Binding Subtitle, Mode=OneWay}" />
-                </TextBlock>
+                </c:ReadableText>
               </DockPanel>
-              <TextBlock x:Name="BeforeLabel" Style="{StaticResource Text.Caption}" Text="Maintenant" Visibility="Collapsed" Margin="0,0,0,2" />
+              <c:ReadableText x:Name="BeforeLabel" Style="{StaticResource Text.Caption}" Text="Maintenant" Visibility="Collapsed" Margin="0,0,0,2" />
               <c:GaugeBar x:Name="Bar" Style="{StaticResource Gauge.Bar}" Segments="{Binding Segments}" Total="{Binding TotalBytes}" Level="{Binding Level}" />
               <StackPanel x:Name="After" Visibility="Collapsed" Margin="0,8,0,0">
-                <TextBlock Style="{StaticResource Text.Caption}" Text="Après l'action" Margin="0,0,0,2" />
+                <c:ReadableText Style="{StaticResource Text.Caption}" Text="Après l'action" Margin="0,0,0,2" />
                 <c:GaugeBar x:Name="BarAfter" Style="{StaticResource Gauge.Bar}" Segments="{Binding SegmentsAfter}" Total="{Binding TotalBytes}"
                             Level="{Binding LevelAfter}" />
               </StackPanel>
@@ -118,14 +118,14 @@
               </ItemsControl>
             </StackPanel>
             <StackPanel Grid.Column="1" Margin="28,0,0,0" VerticalAlignment="Center">
-              <TextBlock x:Name="Free" Style="{StaticResource Text.Title}" AutomationProperties.HeadingLevel="None" TextWrapping="NoWrap"
+              <c:ReadableText x:Name="Free" Style="{StaticResource Text.Title}" AutomationProperties.HeadingLevel="None" TextWrapping="NoWrap"
                          Text="{Binding FreeText}" />
-              <TextBlock Style="{StaticResource Text.Caption}" Text="{Binding TotalText}"
+              <c:ReadableText Style="{StaticResource Text.Caption}" Text="{Binding TotalText}"
                          Visibility="{Binding TotalText, Converter={StaticResource VisibleWhen}}" />
               <StackPanel x:Name="FreeAfter" Visibility="Collapsed" Margin="0,8,0,0">
-                <TextBlock Style="{StaticResource Text.BodyStrong}" TextWrapping="NoWrap" Foreground="{DynamicResource Brush.RiskNone}"
+                <c:ReadableText Style="{StaticResource Text.BodyStrong}" TextWrapping="NoWrap" Foreground="{DynamicResource Brush.RiskNone}"
                            Text="{Binding FreeAfterText}" />
-                <TextBlock Style="{StaticResource Text.Caption}" Text="après l'action" />
+                <c:ReadableText Style="{StaticResource Text.Caption}" Text="après l'action" />
               </StackPanel>
             </StackPanel>
           </Grid>
@@ -178,7 +178,7 @@
               <c:Icon Kind="{TemplateBinding c:Ui.Icon}" Size="22" Margin="0,7,12,7" VerticalAlignment="Top" Foreground="{TemplateBinding Foreground}" />
               <StackPanel Grid.Column="1" VerticalAlignment="Center">
               <WrapPanel>
-                <TextBlock Style="{StaticResource Text.Body}" MaxWidth="680" Margin="0,7,16,7" VerticalAlignment="Center"
+                <c:ReadableText Style="{StaticResource Text.Body}" MaxWidth="680" Margin="0,7,16,7" VerticalAlignment="Center"
                            AutomationProperties.LiveSetting="Polite"
                            c:Ui.LiveText="{Binding Message.Text, RelativeSource={RelativeSource TemplatedParent}}" />
                 <Button Style="{StaticResource Button.Quiet}" Margin="-10,0,8,0"
@@ -191,9 +191,9 @@
                   <ItemsControl.ItemTemplate>
                     <DataTemplate>
                       <DockPanel Margin="0,0,0,4">
-                        <TextBlock Style="{StaticResource Text.BodyStrong}" Width="22" Tag="{Binding (ItemsControl.AlternationIndex), RelativeSource={RelativeSource AncestorType=ContentPresenter}}"
+                        <c:ReadableText Style="{StaticResource Text.BodyStrong}" Width="22" Tag="{Binding (ItemsControl.AlternationIndex), RelativeSource={RelativeSource AncestorType=ContentPresenter}}"
                                    Text="{Binding Tag, RelativeSource={RelativeSource Self}, Converter={StaticResource OneBased}}" />
-                        <TextBlock Style="{StaticResource Text.Body}" MaxWidth="660" HorizontalAlignment="Left" Text="{Binding Mode=OneWay}" />
+                        <c:ReadableText Style="{StaticResource Text.Body}" MaxWidth="660" HorizontalAlignment="Left" Text="{Binding Mode=OneWay}" />
                       </DockPanel>
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
@@ -245,17 +245,17 @@
                 <c:ImpactBadge Impact="{Binding Finding.Impact, FallbackValue=Info}" />
                 <StackPanel x:Name="Hardware" Orientation="Horizontal" Margin="6,10,0,0" Visibility="Collapsed">
                   <c:Icon Kind="Hardware" Size="16" Margin="0,0,5,0" VerticalAlignment="Center" Foreground="{DynamicResource Brush.TextSecondary}" />
-                  <TextBlock Style="{StaticResource Text.Caption}" Text="Matériel" />
+                  <c:ReadableText Style="{StaticResource Text.Caption}" Text="Matériel" />
                 </StackPanel>
               </StackPanel>
               <StackPanel Grid.Column="1">
-                <TextBlock Style="{StaticResource Text.Subtitle}" MaxWidth="680" HorizontalAlignment="Left" Text="{Binding Finding.Title}" />
-                <TextBlock Style="{StaticResource Text.Body}" MaxWidth="680" HorizontalAlignment="Left" Margin="0,4,0,0"
+                <c:ReadableText Style="{StaticResource Text.Subtitle}" MaxWidth="680" HorizontalAlignment="Left" Text="{Binding Finding.Title}" />
+                <c:ReadableText Style="{StaticResource Text.Body}" MaxWidth="680" HorizontalAlignment="Left" Margin="0,4,0,0"
                            Text="{Binding Finding.Explanation}" />
                 <StackPanel Margin="0,12,0,0" MaxWidth="680" HorizontalAlignment="Left"
                             Visibility="{Binding Finding.Recommendation, Converter={StaticResource VisibleWhen}}">
-                  <TextBlock Style="{StaticResource Text.BodyStrong}" Text="Ce que vous pouvez faire" />
-                  <TextBlock Style="{StaticResource Text.Body}" Text="{Binding Finding.Recommendation}" />
+                  <c:ReadableText Style="{StaticResource Text.BodyStrong}" Text="Ce que vous pouvez faire" />
+                  <c:ReadableText Style="{StaticResource Text.Body}" Text="{Binding Finding.Recommendation}" />
                 </StackPanel>
                 <Button HorizontalAlignment="Left" Margin="0,12,0,4" Content="{Binding OpenLabel}"
                         Command="{Binding OpenCommand, RelativeSource={RelativeSource TemplatedParent}}" CommandParameter="{Binding}"
@@ -264,7 +264,7 @@
                   <ItemsControl ItemsSource="{Binding Finding.Evidence}" Focusable="False" Margin="0,0,0,8">
                     <ItemsControl.ItemTemplate>
                       <DataTemplate>
-                        <TextBlock Style="{StaticResource Text.BodySecondary}" Text="{Binding Mode=OneWay}" Margin="0,0,0,2" />
+                        <c:ReadableText Style="{StaticResource Text.BodySecondary}" Text="{Binding Mode=OneWay}" Margin="0,0,0,2" />
                       </DataTemplate>
                     </ItemsControl.ItemTemplate>
                   </ItemsControl>
@@ -294,11 +294,11 @@
             </Grid.ColumnDefinitions>
             <StackPanel VerticalAlignment="Center">
               <DockPanel Margin="0,0,0,8">
-                <TextBlock DockPanel.Dock="Right" Style="{StaticResource Text.BodyStrong}" Margin="16,0,0,0" Text="{Binding PercentText}" />
-                <TextBlock Style="{StaticResource Text.Body}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis">
+                <c:ReadableText DockPanel.Dock="Right" Style="{StaticResource Text.BodyStrong}" Margin="16,0,0,0" Text="{Binding PercentText}" />
+                <c:ReadableText Style="{StaticResource Text.Body}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis">
                   <Run FontWeight="SemiBold" Text="{Binding Message, Mode=OneWay}" />
                   <Run Foreground="{DynamicResource Brush.TextSecondary}" Text="{Binding Detail, Mode=OneWay}" />
-                </TextBlock>
+                </c:ReadableText>
               </DockPanel>
               <ProgressBar Minimum="0" Maximum="1" Value="{Binding Fraction, Mode=OneWay}" IsIndeterminate="{Binding IsIndeterminate}"
                            AutomationProperties.Name="{Binding Title}" AutomationProperties.HelpText="{Binding Message}" />
@@ -324,8 +324,8 @@
               </Grid.ColumnDefinitions>
               <c:Icon Kind="{TemplateBinding Icon}" Size="32" Margin="0,-2,20,0" VerticalAlignment="Top" Foreground="{DynamicResource Brush.Accent}" />
               <StackPanel Grid.Column="1" MaxWidth="680" HorizontalAlignment="Left">
-                <TextBlock Style="{StaticResource Text.Subtitle}" Text="{TemplateBinding Title}" />
-                <TextBlock Style="{StaticResource Text.Body}" Margin="0,6,0,0" Text="{TemplateBinding Text}" />
+                <c:ReadableText Style="{StaticResource Text.Subtitle}" Text="{TemplateBinding Title}" />
+                <c:ReadableText Style="{StaticResource Text.Body}" Margin="0,6,0,0" Text="{TemplateBinding Text}" />
                 <Button HorizontalAlignment="Left" Margin="0,16,0,0" Content="{TemplateBinding ActionLabel}" Command="{TemplateBinding ActionCommand}"
                         Visibility="{TemplateBinding ActionLabel, Converter={StaticResource VisibleWhen}}" />
               </StackPanel>
@@ -348,11 +348,11 @@
           <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
         <StackPanel>
-          <TextBlock Style="{StaticResource Text.Body}" Text="{Binding Label}" />
+          <c:ReadableText Style="{StaticResource Text.Body}" Text="{Binding Label}" />
           <c:RiskBadge x:Name="Risk" Risk="{Binding Risk}" Margin="0,4,0,0" />
         </StackPanel>
         <!-- Largeur bornée ici et non sur la colonne, qui couperait le texte au lieu de le renvoyer à la ligne. -->
-        <TextBlock Grid.Column="1" Style="{StaticResource Text.BodyStrong}" Margin="24,0,0,0" MaxWidth="330" TextAlignment="Right" Text="{Binding Value}" />
+        <c:ReadableText Grid.Column="1" Style="{StaticResource Text.BodyStrong}" Margin="24,0,0,0" MaxWidth="330" TextAlignment="Right" Text="{Binding Value}" />
       </Grid>
     </Border>
     <DataTemplate.Triggers>
@@ -366,7 +366,7 @@
             BorderThickness="1" BorderBrush="{DynamicResource Brush.SoftBorder}">
       <DockPanel>
         <c:Icon Kind="Attention" Margin="0,0,10,0" VerticalAlignment="Top" Foreground="{DynamicResource Brush.RiskMedium}" />
-        <TextBlock Style="{StaticResource Recap.IconText}" Text="{Binding Mode=OneWay}" />
+        <c:ReadableText Style="{StaticResource Recap.IconText}" Text="{Binding Mode=OneWay}" />
       </DockPanel>
     </Border>
   </DataTemplate>
@@ -375,14 +375,14 @@
             BorderThickness="1" BorderBrush="{DynamicResource Brush.SoftBorder}">
       <DockPanel>
         <c:Icon Kind="Blocked" Margin="0,0,10,0" VerticalAlignment="Top" Foreground="{DynamicResource Brush.RiskHigh}" />
-        <TextBlock Style="{StaticResource Recap.IconText}" Text="{Binding Mode=OneWay}" />
+        <c:ReadableText Style="{StaticResource Recap.IconText}" Text="{Binding Mode=OneWay}" />
       </DockPanel>
     </Border>
   </DataTemplate>
   <DataTemplate x:Key="Recap.Issue" DataType="actions:ActionIssue">
     <StackPanel>
-      <TextBlock Style="{StaticResource Text.Body}" Text="{Binding Item}" />
-      <TextBlock Style="{StaticResource Text.Caption}" Text="{Binding Reason}" />
+      <c:ReadableText Style="{StaticResource Text.Body}" Text="{Binding Item}" />
+      <c:ReadableText Style="{StaticResource Text.Caption}" Text="{Binding Reason}" />
     </StackPanel>
   </DataTemplate>
 
@@ -419,9 +419,9 @@
                   <StackPanel>
                     <DockPanel x:Name="More" HorizontalAlignment="Right" Margin="0,0,0,10" Visibility="Collapsed">
                       <c:Icon Kind="ChevronDown" Size="16" Margin="0,1,6,0" Foreground="{DynamicResource Brush.Accent}" />
-                      <TextBlock Style="{StaticResource Text.Caption}" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Text}" Text="Faites défiler pour lire la suite avant de décider." />
+                      <c:ReadableText Style="{StaticResource Text.Caption}" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Text}" Text="Faites défiler pour lire la suite avant de décider." />
                     </DockPanel>
-                    <TextBlock x:Name="Reminder" Style="{StaticResource Text.Caption}" TextAlignment="Right" Margin="0,0,0,10"
+                    <c:ReadableText x:Name="Reminder" Style="{StaticResource Text.Caption}" TextAlignment="Right" Margin="0,0,0,10"
                                Text="Pour continuer, cochez « J'ai compris que c'est définitif »."
                                Visibility="{Binding MissesAcknowledgement, Converter={StaticResource VisibleWhen}}" />
                     <WrapPanel HorizontalAlignment="Right">
@@ -441,33 +441,33 @@
                   <Grid Margin="28,24">
                     <StackPanel x:Name="Review">
                       <c:RiskBadge Risk="{Binding Recap.Risk, FallbackValue=None}" Margin="0,0,0,12" Visibility="{Binding IsBlocked, Converter={StaticResource HiddenWhen}}" />
-                      <TextBlock Style="{StaticResource Text.Title}" Text="{Binding Recap.Title}" />
-                      <TextBlock Style="{StaticResource Text.Body}" Margin="0,6,0,0" Text="{Binding Recap.Description}" />
+                      <c:ReadableText Style="{StaticResource Text.Title}" Text="{Binding Recap.Title}" />
+                      <c:ReadableText Style="{StaticResource Text.Body}" Margin="0,6,0,0" Text="{Binding Recap.Description}" />
                       <c:DiskGauge Margin="0,20,0,4" Model="{Binding Gauge}" Visibility="{Binding Gauge, Converter={StaticResource VisibleWhen}}" />
                       <ItemsControl ItemsSource="{Binding Recap.Lines}" ItemTemplate="{StaticResource Recap.Line}" Focusable="False" Margin="0,16,0,0" />
                       <Border Style="{StaticResource RowSeparator}" Padding="0,10" Visibility="{Binding GainText, Converter={StaticResource VisibleWhen}}">
                         <DockPanel>
-                          <TextBlock DockPanel.Dock="Right" Style="{StaticResource Text.Subtitle}" AutomationProperties.HeadingLevel="None" Margin="24,0,0,0"
+                          <c:ReadableText DockPanel.Dock="Right" Style="{StaticResource Text.Subtitle}" AutomationProperties.HeadingLevel="None" Margin="24,0,0,0"
                                      Text="{Binding GainText}" />
-                          <TextBlock Style="{StaticResource Text.BodyStrong}" VerticalAlignment="Center" Text="Espace récupéré, estimation" />
+                          <c:ReadableText Style="{StaticResource Text.BodyStrong}" VerticalAlignment="Center" Text="Espace récupéré, estimation" />
                         </DockPanel>
                       </Border>
                       <Border Style="{StaticResource RowSeparator}" Padding="0,12,0,4" Visibility="{Binding IsBlocked, Converter={StaticResource HiddenWhen}}">
                         <DockPanel>
                           <c:Icon x:Name="ReversibilityIcon" Kind="Undo" Margin="0,0,10,0" VerticalAlignment="Top" Foreground="{DynamicResource Brush.RiskNone}" />
-                          <TextBlock x:Name="ReversibilityLabel" Style="{StaticResource Recap.IconText}" FontWeight="SemiBold" Text="{Binding ReversibilityText}" />
+                          <c:ReadableText x:Name="ReversibilityLabel" Style="{StaticResource Recap.IconText}" FontWeight="SemiBold" Text="{Binding ReversibilityText}" />
                         </DockPanel>
                       </Border>
                       <DockPanel Margin="0,8,0,4" Visibility="{Binding Recap.RequiresElevation, Converter={StaticResource VisibleWhen}, FallbackValue=Collapsed}">
                         <c:Icon Kind="Shield" Margin="0,0,10,0" VerticalAlignment="Top" Foreground="{DynamicResource Brush.TextSecondary}" />
-                        <TextBlock Style="{StaticResource Recap.IconText}" Text="Il faut l'accord administrateur de Windows. Une fenêtre vous le demandera." />
+                        <c:ReadableText Style="{StaticResource Recap.IconText}" Text="Il faut l'accord administrateur de Windows. Une fenêtre vous le demandera." />
                       </DockPanel>
                       <ItemsControl ItemsSource="{Binding Recap.Warnings}" ItemTemplate="{StaticResource Recap.Warning}" Focusable="False" />
                       <ItemsControl ItemsSource="{Binding Recap.Blockers}" ItemTemplate="{StaticResource Recap.Blocker}" Focusable="False" />
                       <StackPanel Margin="0,12,0,0" Visibility="{Binding OffersRestorePoint, Converter={StaticResource VisibleWhen}}">
                         <CheckBox x:Name="RestorePoint" IsChecked="{Binding CreateRestorePoint}" IsEnabled="{Binding IsRefreshing, Converter={StaticResource Not}}"
                                   Content="Créer un point de restauration" />
-                        <TextBlock Style="{StaticResource Text.Caption}" Margin="30,0,0,0" Text="Il protège Windows, pas vos fichiers personnels." />
+                        <c:ReadableText Style="{StaticResource Text.Caption}" Margin="30,0,0,0" Text="Il protège Windows, pas vos fichiers personnels." />
                       </StackPanel>
                       <!-- Après les avertissements, et non dans le pied : dans une petite fenêtre, il faut les avoir fait défiler pour cocher. -->
                       <CheckBox x:Name="Acknowledge" Margin="0,12,0,0" FontWeight="SemiBold" IsChecked="{Binding IsAcknowledged}" Content="J'ai compris que c'est définitif"
@@ -475,11 +475,11 @@
                     </StackPanel>
 
                     <StackPanel x:Name="Running" Visibility="Collapsed">
-                      <TextBlock Style="{StaticResource Text.Title}" Text="{Binding Recap.Title}" Margin="0,0,0,20" />
+                      <c:ReadableText Style="{StaticResource Text.Title}" Text="{Binding Recap.Title}" Margin="0,0,0,20" />
                       <c:ProgressPanel x:Name="PART_Progress" Operation="{Binding Operation}" CancelLabel="{Binding StopLabel, FallbackValue=Arrêter}" />
-                      <TextBlock Style="{StaticResource Text.BodySecondary}" Margin="0,16,0,0" Text="{Binding StopText}"
+                      <c:ReadableText Style="{StaticResource Text.BodySecondary}" Margin="0,16,0,0" Text="{Binding StopText}"
                                  Visibility="{Binding StopText, Converter={StaticResource VisibleWhen}}" />
-                      <TextBlock Style="{StaticResource Text.BodySecondary}" Margin="0,16,0,0" AutomationProperties.LiveSetting="Assertive"
+                      <c:ReadableText Style="{StaticResource Text.BodySecondary}" Margin="0,16,0,0" AutomationProperties.LiveSetting="Assertive"
                                  c:Ui.LiveText="{Binding ClosingHint, RelativeSource={RelativeSource TemplatedParent}}"
                                  Visibility="{Binding ClosingHint, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource VisibleWhen}}" />
                       <StackPanel Visibility="{Binding ClosingHint, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource VisibleWhen}}">
@@ -490,32 +490,32 @@
 
                     <StackPanel x:Name="Finished" Visibility="Collapsed">
                       <c:Badge Margin="0,0,0,12" Text="{Binding OutcomeText}" Tone="{Binding OutcomeTone}" />
-                      <TextBlock Style="{StaticResource Text.Title}" Text="{Binding Report.Title}" />
-                      <TextBlock Style="{StaticResource Text.Body}" Margin="0,6,0,0" AutomationProperties.LiveSetting="Polite"
+                      <c:ReadableText Style="{StaticResource Text.Title}" Text="{Binding Report.Title}" />
+                      <c:ReadableText Style="{StaticResource Text.Body}" Margin="0,6,0,0" AutomationProperties.LiveSetting="Polite"
                                  c:Ui.LiveText="{Binding Report.Summary}" />
                       <Border Style="{StaticResource RowSeparator}" Padding="0,10" Margin="0,16,0,0" Visibility="{Binding FreedText, Converter={StaticResource VisibleWhen}}">
                         <DockPanel>
-                          <TextBlock DockPanel.Dock="Right" Style="{StaticResource Text.Subtitle}" AutomationProperties.HeadingLevel="None" Margin="24,0,0,0" Text="{Binding FreedText}" />
-                          <TextBlock Style="{StaticResource Text.BodyStrong}" VerticalAlignment="Center" Text="Espace réellement libéré" />
+                          <c:ReadableText DockPanel.Dock="Right" Style="{StaticResource Text.Subtitle}" AutomationProperties.HeadingLevel="None" Margin="24,0,0,0" Text="{Binding FreedText}" />
+                          <c:ReadableText Style="{StaticResource Text.BodyStrong}" VerticalAlignment="Center" Text="Espace réellement libéré" />
                         </DockPanel>
                       </Border>
                       <Border Style="{StaticResource RowSeparator}" Padding="0,12,0,8">
                         <DockPanel>
                           <c:Icon x:Name="VerificationIcon" Kind="Unknown" Margin="0,0,10,0" VerticalAlignment="Top" Foreground="{DynamicResource Brush.TextSecondary}" />
-                          <TextBlock Style="{StaticResource Recap.IconText}" Text="{Binding Report.Verification.Message}" />
+                          <c:ReadableText Style="{StaticResource Recap.IconText}" Text="{Binding Report.Verification.Message}" />
                         </DockPanel>
                       </Border>
                       <StackPanel Visibility="{Binding Report.Issues, Converter={StaticResource VisibleWhen}, FallbackValue=Collapsed}" Margin="0,8,0,0">
-                        <TextBlock Style="{StaticResource Text.BodyStrong}" Text="Éléments ignorés" Margin="0,0,0,8" />
+                        <c:ReadableText Style="{StaticResource Text.BodyStrong}" Text="Éléments ignorés" Margin="0,0,0,8" />
                         <ListBox Style="{StaticResource List.Issues}" ItemsSource="{Binding Report.Issues}"  MaxHeight="220"
                                  AutomationProperties.Name="Éléments ignorés" />
                       </StackPanel>
                     </StackPanel>
 
                     <DockPanel x:Name="Failed" Visibility="Collapsed">
-                      <TextBlock DockPanel.Dock="Top" Style="{StaticResource Text.Title}" Text="{Binding Recap.Title}" Margin="0,0,0,16" />
+                      <c:ReadableText DockPanel.Dock="Top" Style="{StaticResource Text.Title}" Text="{Binding Recap.Title}" Margin="0,0,0,16" />
                       <c:Icon Kind="Attention" Size="24" Margin="0,0,12,0" VerticalAlignment="Top" Foreground="{DynamicResource Brush.RiskMedium}" />
-                      <TextBlock Style="{StaticResource Text.Body}" AutomationProperties.LiveSetting="Polite" c:Ui.LiveText="{Binding ErrorMessage}" />
+                      <c:ReadableText Style="{StaticResource Text.Body}" AutomationProperties.LiveSetting="Polite" c:Ui.LiveText="{Binding ErrorMessage}" />
                     </DockPanel>
                   </Grid>
                 </ScrollViewer>

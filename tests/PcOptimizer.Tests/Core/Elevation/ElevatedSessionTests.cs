@@ -50,6 +50,23 @@ public class ElevatedSessionTests
         Assert.Equal([0.25, 0.75], steps.Select(s => s.Fraction));
     }
 
+    /// <summary>Cas réel vu sur le .exe publié : un avancement sans pourcentage ni détail coupait la session.</summary>
+    [Fact]
+    public async Task Un_avancement_sans_mesure_et_une_reponse_presque_vide_passent()
+    {
+        var handler = new FakeHandler((_, progress, _) =>
+        {
+            progress?.Report(new(null, "Lecture détaillée des disques"));
+            return Task.FromResult<ElevatedResponse>(new() { Status = ElevatedStatus.Succeeded, DeepDiagnostics = new() });
+        });
+        var steps = new List<OperationProgress>();
+        var (responses, worker) = await RunAsync([new ReadDeepDiagnosticsRequest()], [handler], new Recorder(steps));
+        Assert.Equal(WorkerSessionResult.Completed, worker);
+        Assert.Equal(ElevatedStatus.Succeeded, Assert.Single(responses).Status);
+        Assert.NotNull(responses[0].DeepDiagnostics);
+        Assert.Equal(new OperationProgress(null, "Lecture détaillée des disques"), Assert.Single(steps));
+    }
+
     [Fact]
     public async Task Le_lot_s_arrete_si_le_point_de_restauration_echoue()
     {
