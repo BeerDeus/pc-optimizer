@@ -49,13 +49,13 @@ public class WindowsSafetyTests
         }
     }
 
-    [Fact]
+    [SkippableFact]
     public void Junction_reelle_vers_Windows_refusee()
     {
         using var temp = new TempFolder();
+        temp.RequireOutsideUserProfiles();
         var locations = new WindowsSystemLocations().Get();
         var link = temp.Junction("innocent", locations.WindowsDirectory);
-        // Emplacements fictifs pour AppData : le dossier temporaire y vit et serait refusé pour cette seule raison.
         var guard = new PathGuard(
             new FixedLocations(locations with
             {
