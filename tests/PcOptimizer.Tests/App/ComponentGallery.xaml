@@ -1,0 +1,96 @@
+<Window x:Class="PcOptimizer.Tests.App.ComponentGallery"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:sys="clr-namespace:System;assembly=System.Runtime"
+        xmlns:c="clr-namespace:PcOptimizer.App.Controls;assembly=PCOptimizer"
+        Width="980" SizeToContent="Height" WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="False" ShowActivated="False" Left="0" Top="0"
+        UseLayoutRounding="True">
+  <!-- Planche des composants, pour relire d'un coup tous les états dans les deux thèmes. -->
+  <Border Background="{DynamicResource Brush.Background}" Padding="24">
+    <StackPanel>
+      <TextBlock Style="{DynamicResource Text.Title}" Text="Composants" Margin="0,0,0,16" />
+      <WrapPanel Margin="0,0,0,16">
+        <Button Style="{DynamicResource Button.Primary}" c:Ui.Icon="Analyze" Content="Analyser C:" Margin="0,0,12,0" />
+        <Button Style="{DynamicResource Button.Primary}" IsEnabled="False" Content="Nettoyer la sélection" Margin="0,0,12,0" />
+        <Button c:Ui.Icon="Export" Content="Exporter" Margin="0,0,12,0" VerticalAlignment="Center" />
+        <Button IsEnabled="False" Content="Exporter" Margin="0,0,12,0" VerticalAlignment="Center" />
+        <Button Style="{DynamicResource Button.Quiet}" Content="Voir le diagnostic" Margin="0,0,12,0" VerticalAlignment="Center" />
+        <Button Style="{DynamicResource Button.Danger}" Content="Supprimer 3,2 Go" VerticalAlignment="Center" />
+      </WrapPanel>
+      <WrapPanel Margin="0,0,0,16">
+        <CheckBox Content="Cochée" IsChecked="True" Margin="0,0,24,0" />
+        <CheckBox Content="Décochée" Margin="0,0,24,0" />
+        <CheckBox Content="Partielle" IsThreeState="True" IsChecked="{x:Null}" Margin="0,0,24,0" />
+        <CheckBox Content="Indisponible" IsEnabled="False" IsChecked="True" Margin="0,0,24,0" />
+        <CheckBox Style="{DynamicResource Switch}" Content="Activé" IsChecked="True" Margin="0,0,24,0" />
+        <CheckBox Style="{DynamicResource Switch}" Content="Désactivé" Margin="0,0,24,0" />
+        <CheckBox Style="{DynamicResource Switch}" Content="Protégé" IsEnabled="False" Margin="0,0,24,0" />
+        <RadioButton Content="Choisi" IsChecked="True" Margin="0,0,24,0" />
+        <RadioButton Content="Autre" />
+      </WrapPanel>
+      <WrapPanel Margin="0,0,0,16">
+        <TextBox Width="220" Text="Champ de texte" Margin="0,0,12,0" />
+        <TextBox Width="160" Text="Indisponible" IsEnabled="False" Margin="0,0,12,0" />
+        <ComboBox Width="180" SelectedIndex="1" Margin="0,0,12,0">
+          <ComboBoxItem Content="6 mois" />
+          <ComboBoxItem Content="1 an" />
+        </ComboBox>
+        <TextBox Style="{DynamicResource TextBox.Selectable}" Text="C:\Dossier\journaux" />
+      </WrapPanel>
+      <WrapPanel Margin="0,0,0,16">
+        <c:RiskBadge Risk="None" Margin="0,0,8,0" />
+        <c:RiskBadge Risk="Low" Margin="0,0,8,0" />
+        <c:RiskBadge Risk="Medium" Margin="0,0,8,0" />
+        <c:RiskBadge Risk="High" Margin="0,0,24,0" />
+        <c:ImpactBadge Impact="Critical" Margin="0,0,8,0" />
+        <c:ImpactBadge Impact="High" Margin="0,0,8,0" />
+        <c:ImpactBadge Impact="Medium" Margin="0,0,8,0" />
+        <c:ImpactBadge Impact="Low" Margin="0,0,8,0" />
+        <c:ImpactBadge Impact="Info" />
+      </WrapPanel>
+      <Border Style="{DynamicResource Card}" Margin="0,0,0,16">
+        <StackPanel>
+          <c:DiskGauge x:Name="GaugeRecoverable" IsLarge="True" />
+          <c:DiskGauge x:Name="GaugeAfter" Margin="0,28,0,0" />
+          <c:DiskGauge x:Name="GaugeUsage" Margin="0,28,0,0" IsLarge="True" />
+          <c:DiskGauge x:Name="GaugeUnknown" Margin="0,28,0,0" />
+        </StackPanel>
+      </Border>
+      <Grid Margin="0,0,0,16">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="24" />
+          <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <Border Style="{DynamicResource Card}">
+          <StackPanel>
+            <TabControl>
+              <TabItem Header="Dossiers">
+                <ListBox SelectedIndex="1" MaxHeight="130" Margin="-8,0">
+                  <sys:String>Vidéos</sys:String>
+                  <sys:String>Jeux</sys:String>
+                  <sys:String>Téléchargements</sys:String>
+                  <sys:String>Images</sys:String>
+                  <sys:String>Musique</sys:String>
+                </ListBox>
+              </TabItem>
+              <TabItem Header="Gros fichiers" />
+              <TabItem Header="Doublons" />
+            </TabControl>
+          </StackPanel>
+        </Border>
+        <Border Grid.Column="2" Style="{DynamicResource Card}">
+          <StackPanel>
+            <ProgressBar Value="62" />
+            <ProgressBar IsIndeterminate="True" Margin="0,16,0,8" />
+            <Expander Header="Détails techniques" IsExpanded="True">
+              <TextBlock Style="{DynamicResource Text.BodySecondary}" Text="Contrôle SHA-256 réussi." />
+            </Expander>
+            <Expander Header="Voir les mesures" />
+          </StackPanel>
+        </Border>
+      </Grid>
+      <WrapPanel x:Name="Icons" />
+    </StackPanel>
+  </Border>
+</Window>

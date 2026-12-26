@@ -7,7 +7,18 @@ Légende : ✅ fait et vérifié par la CI · 🔧 en cours · ⬜ à faire
 - 🔧 CI Windows : build, tests, captures, .exe unique, SHA-256
 - ✅ Workflow de Release sur tag `v*`
 
-## Phase 1 : Diagnostic (lecture seule) ⬜
+## Reprise
+Tout ce qui reste est décrit ici et dans `docs/reprise/RELECTURES.md`. Ordre conseillé :
+1. CI verte avec l'interface de la phase 1 branchée ; relire les captures.
+2. Corriger les relectures (perte de données, sécurité), puis relancer celle du moteur de déplacement.
+3. Remplacer `DeepDataMerger` (App) par `DiskHealthEvaluator.Merge` (Core).
+4. Ouvrir la PR (une seule, sur cette branche).
+5. Écrans Espace disque, Nettoyage, Déplacement, Démarrage, Historique, et leur câblage (moteurs déjà fusionnés).
+6. Relectures finales, puis tag `v0.9.0` (accord déjà donné pour cette pré-version).
+
+État des moteurs : phases 1, 2, 3 et 5 fusionnées et testées sous Windows ; phase 4 fusionnée, voir la CI.
+
+## Phase 1 : Diagnostic (lecture seule) 🔧
 Critères d'acceptation :
 - ⬜ Disques physiques, SSD/HDD, santé, volumes et lettres reliés au bon disque
 - ⬜ RAM, CPU, GPU, uptime, version de Windows, températures si disponibles, « inconnu » sinon

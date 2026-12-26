@@ -1,0 +1,31 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Thème clair. Valeurs de docs/DESIGN.md : aucune couleur ailleurs dans l'application. -->
+  <SolidColorBrush x:Key="Brush.Background" Color="#F4F6F5" />
+  <SolidColorBrush x:Key="Brush.Surface" Color="#FFFFFF" />
+  <SolidColorBrush x:Key="Brush.Raised" Color="#EBEFED" />
+  <SolidColorBrush x:Key="Brush.Border" Color="#DCE3E0" />
+  <SolidColorBrush x:Key="Brush.ControlBorder" Color="#7F8C87" />
+  <SolidColorBrush x:Key="Brush.Text" Color="#16211E" />
+  <SolidColorBrush x:Key="Brush.TextSecondary" Color="#52605B" />
+  <SolidColorBrush x:Key="Brush.Accent" Color="#0C6B5E" />
+  <SolidColorBrush x:Key="Brush.AccentHover" Color="#095549" />
+  <SolidColorBrush x:Key="Brush.OnAccent" Color="#FFFFFF" />
+  <SolidColorBrush x:Key="Brush.AccentSoft" Color="#DDEFEA" />
+  <SolidColorBrush x:Key="Brush.RiskNone" Color="#1F6F43" />
+  <SolidColorBrush x:Key="Brush.RiskNoneSoft" Color="#E1F2E7" />
+  <SolidColorBrush x:Key="Brush.RiskLow" Color="#2B5F8C" />
+  <SolidColorBrush x:Key="Brush.RiskLowSoft" Color="#E3EEF7" />
+  <SolidColorBrush x:Key="Brush.RiskMedium" Color="#8A5200" />
+  <SolidColorBrush x:Key="Brush.RiskMediumSoft" Color="#FBEFD9" />
+  <SolidColorBrush x:Key="Brush.RiskHigh" Color="#A8322B" />
+  <SolidColorBrush x:Key="Brush.RiskHighSoft" Color="#FAE6E3" />
+  <SolidColorBrush x:Key="Brush.Tree1" Color="#BFDDD4" />
+  <SolidColorBrush x:Key="Brush.Tree2" Color="#C4D6E6" />
+  <SolidColorBrush x:Key="Brush.Tree3" Color="#EBD5AE" />
+  <SolidColorBrush x:Key="Brush.Tree4" Color="#E3C4BC" />
+  <SolidColorBrush x:Key="Brush.Tree5" Color="#CFD9B8" />
+  <SolidColorBrush x:Key="Brush.Tree6" Color="#D3CBE0" />
+  <!-- Contour des bandeaux et pastilles : visible seulement en contraste élevé, où leur fond doux disparaît. -->
+  <SolidColorBrush x:Key="Brush.SoftBorder" Color="Transparent" />
+</ResourceDictionary>

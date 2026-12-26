@@ -8,6 +8,7 @@
     <RootNamespace>PcOptimizer.App</RootNamespace>
     <AssemblyTitle>PC Optimizer</AssemblyTitle>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <StartupObject>PcOptimizer.App.Program</StartupObject>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
@@ -24,5 +25,8 @@
     <ProjectReference Include="..\PcOptimizer.Core\PcOptimizer.Core.csproj" />
     <ProjectReference Include="..\PcOptimizer.Windows\PcOptimizer.Windows.csproj" />
     <PackageReference Include="CommunityToolkit.Mvvm" />
+  </ItemGroup>
+  <ItemGroup>
+    <Resource Include="Assets\app.ico" />
   </ItemGroup>
 </Project>
