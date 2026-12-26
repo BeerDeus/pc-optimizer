@@ -1,0 +1,25 @@
+using PcOptimizer.App.Services;
+using PcOptimizer.App.Shell;
+using PcOptimizer.App.ViewModels;
+
+namespace PcOptimizer.App.Composition;
+
+/// <summary>Assemble les écrans à partir des services. Un écran s'ajoute ici et dans <see cref="FeatureSet.Delivered"/>.</summary>
+public static class ShellFactory
+{
+    public static ShellViewModel Create(AppServices services, AppSettingsService settings, FeatureSet? features = null)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        features ??= FeatureSet.Delivered;
+        var log = services.Log;
+        var operations = new OperationHost(log);
+        var session = new DiagnosticSession(services.DiagnosticCollector, services.VerdictEngine, services.Elevated, operations);
+        var shell = new ShellViewModel(features, operations, services.LocationOpener, log);
+        shell.Register(ScreenId.Home, () => new HomeViewModel(services.Storage, services.PriorityActions, session, shell, log));
+        shell.Register(ScreenId.Diagnostic, () => new DiagnosticViewModel(
+            session, services.ReportExporter, services.Elevated, services.FileDialogs, services.LocationOpener, shell, log));
+        shell.Register(ScreenId.Settings, () => new SettingsViewModel(settings, features, services.LocationOpener, log));
+        shell.Navigate(ScreenId.Home);
+        return shell;
+    }
+}

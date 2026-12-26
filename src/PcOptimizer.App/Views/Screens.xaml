@@ -1,0 +1,14 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:vm="clr-namespace:PcOptimizer.App.ViewModels"
+                    xmlns:views="clr-namespace:PcOptimizer.App.Views">
+  <DataTemplate DataType="{x:Type vm:HomeViewModel}">
+    <views:HomeView />
+  </DataTemplate>
+  <DataTemplate DataType="{x:Type vm:DiagnosticViewModel}">
+    <views:DiagnosticView />
+  </DataTemplate>
+  <DataTemplate DataType="{x:Type vm:SettingsViewModel}">
+    <views:SettingsView />
+  </DataTemplate>
+</ResourceDictionary>

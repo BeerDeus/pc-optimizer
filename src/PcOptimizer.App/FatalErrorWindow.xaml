@@ -1,0 +1,25 @@
+<Window x:Class="PcOptimizer.App.FatalErrorWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Erreur - PC Optimizer" Width="560" SizeToContent="Height" MaxHeight="640" ResizeMode="NoResize"
+        WindowStartupLocation="CenterScreen" ShowActivated="True"
+        Icon="/PCOptimizer;component/Assets/app.ico"
+        Background="{DynamicResource Brush.Background}" UseLayoutRounding="True">
+  <DockPanel Margin="32,28">
+    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+      <Button x:Name="CloseButton" Content="Fermer l'application" IsDefault="True" IsCancel="True" />
+    </StackPanel>
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+      <StackPanel>
+        <TextBlock x:Name="MessageText" Style="{StaticResource Text.Subtitle}" />
+        <StackPanel x:Name="LogPanel" Margin="0,12,0,0">
+          <TextBlock Style="{StaticResource Text.Body}" Text="Le détail est dans le journal, qui reste sur ce PC :" />
+          <TextBox x:Name="LogText" Margin="0,4,0,0" Style="{StaticResource TextBox.Selectable}" AutomationProperties.Name="Dossier du journal" />
+        </StackPanel>
+        <Expander x:Name="Details" Header="Détails techniques" Margin="0,12,0,0">
+          <TextBox x:Name="DetailText" Style="{StaticResource TextBox.Selectable}" AutomationProperties.Name="Détails techniques" />
+        </Expander>
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</Window>
