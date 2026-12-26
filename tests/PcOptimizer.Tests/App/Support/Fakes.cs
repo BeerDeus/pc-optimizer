@@ -114,7 +114,7 @@ internal sealed class FakeServices : ILocalLog, ISettingsStore, IHistoryStore, I
 
     public string ToJson(DiagnosticSnapshot snapshot, Verdict verdict) => "{}";
 
-    public IReadOnlyList<PriorityAction> GetActions(DiagnosticSnapshot snapshot, Verdict verdict) => Pc.Actions;
+    public IReadOnlyList<PriorityActionItem> GetActions(DiagnosticSnapshot snapshot, Verdict verdict) => Pc.Actions;
 
     public Task<IReadOnlyList<ElevatedResponse>> SendAsync(
         IReadOnlyList<ElevatedRequest> requests, IProgress<OperationProgress>? progress, CancellationToken cancellationToken)

@@ -4,7 +4,7 @@ using PcOptimizer.Core.Startup;
 
 namespace PcOptimizer.Tests.App.Support;
 
-internal sealed record FakePc(DiagnosticSnapshot Snapshot, Verdict Verdict, IReadOnlyList<PriorityAction> Actions);
+internal sealed record FakePc(DiagnosticSnapshot Snapshot, Verdict Verdict, IReadOnlyList<PriorityActionItem> Actions);
 
 /// <summary>Trois PC inventés mais vraisemblables. Dates fixes, pour des captures reproductibles.</summary>
 internal static class FakePcs

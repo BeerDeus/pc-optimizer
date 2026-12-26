@@ -67,7 +67,7 @@ public class HomeViewModelTests
     [Fact]
     public async Task Montre_trois_actions_au_plus()
     {
-        var many = Enumerable.Range(1, 7).Select(i => new PriorityAction($"Action {i}", "Phrase.", null, SuggestedScreen.None)).ToList();
+        var many = Enumerable.Range(1, 7).Select(i => new PriorityActionItem($"Action {i}", "Phrase.", null, SuggestedScreen.None)).ToList();
         _services.Pc = FakePcs.SlowAndFull with { Actions = many };
         var home = Create();
         await RunAsync(home);
