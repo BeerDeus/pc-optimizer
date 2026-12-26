@@ -16,6 +16,8 @@
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
     <InvariantGlobalization>false</InvariantGlobalization>
+    <!-- DOTNET_STARTUP_HOOKS permettrait d'injecter du code dans le processus administrateur. -->
+    <StartupHookSupport>false</StartupHookSupport>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="PcOptimizer.Tests" />
