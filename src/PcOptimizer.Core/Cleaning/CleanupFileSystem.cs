@@ -7,8 +7,11 @@ public sealed record CleanupEntry
 
     public required bool IsDirectory { get; init; }
 
-    /// <summary>Junction, lien symbolique, point de montage, ou lien de nature indéterminée : jamais suivi.</summary>
+    /// <summary>Junction, lien symbolique ou point de montage : jamais suivi.</summary>
     public bool IsLink { get; init; }
+
+    /// <summary>Windows n'a pas dit s'il s'agit d'un lien : ni parcouru, ni supprimé, ni supposé vide.</summary>
+    public bool IsUnidentified { get; init; }
 
     /// <summary>Contenu en ligne : jamais ouvert ni listé.</summary>
     public bool IsCloudOnly { get; init; }
@@ -50,6 +53,12 @@ public interface ICleanupHandle : IDisposable
     DateTimeOffset LastWrite { get; }
 
     DateTimeOffset Created { get; }
+
+    /// <summary>
+    /// Dernier changement noté par le système de fichiers lui-même (contenu, dates, nom, emplacement). Contrairement aux
+    /// deux autres dates, un installateur qui restaure les dates d'origine ne la recule pas. <c>null</c> = inconnu.
+    /// </summary>
+    DateTimeOffset? Changed { get; }
 
     /// <summary>Nombre de noms du fichier : l'espace n'est libéré qu'avec le dernier.</summary>
     uint LinkCount { get; }
