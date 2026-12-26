@@ -29,9 +29,28 @@ public enum UpdateActivity
     Unknown,
 }
 
+/// <summary>Indices lus dans Windows. <c>null</c> = lecture impossible.</summary>
+/// <param name="IsInstallerBusy">Réponse de Windows Update.</param>
+/// <param name="IsInstallerRunning">Un programme d'installation de mises à jour est ouvert.</param>
+/// <param name="IsRebootRequired">Réponse de Windows Update.</param>
+/// <param name="IsRebootRecorded">Un redémarrage en attente est inscrit dans le registre.</param>
+public sealed record UpdateSignals(bool? IsInstallerBusy, bool? IsInstallerRunning, bool? IsRebootRequired, bool? IsRebootRecorded)
+{
+    /// <summary>Un seul indice positif suffit à interdire ; un seul indice manquant empêche d'affirmer qu'il ne se passe rien.</summary>
+    public UpdateActivity Evaluate() =>
+        IsInstallerBusy == true || IsInstallerRunning == true ? UpdateActivity.Installing
+        : IsRebootRequired == true || IsRebootRecorded == true ? UpdateActivity.RebootPending
+        : IsInstallerBusy is null || IsInstallerRunning is null || IsRebootRequired is null || IsRebootRecorded is null ? UpdateActivity.Unknown
+        : UpdateActivity.None;
+}
+
 public interface IUpdateActivityReader
 {
+    /// <summary>État complet, en interrogeant Windows Update. À n'appeler que tant que son service n'a pas été arrêté.</summary>
     UpdateActivity Read();
+
+    /// <summary>Contrôle sans Windows Update, dont l'interrogation relancerait le service : programmes ouverts et registre.</summary>
+    UpdateActivity ReadWithoutService();
 }
 
 public enum ServiceRunState
@@ -61,11 +80,16 @@ public interface IServiceController
 
 public sealed class ServiceControlException(string message, Exception? inner = null) : Exception(message, inner);
 
-/// <summary>Droits de lecture et suppression malgré les autorisations NTFS, limités à la durée du <c>using</c>.</summary>
+/// <summary>Droits au-delà des autorisations NTFS, limités à la durée du <c>using</c>.</summary>
 public interface IBackupPrivileges
 {
+    /// <summary>Lecture seule : suffit pour mesurer.</summary>
     /// <exception cref="UnauthorizedAccessException">Le processus n'est pas administrateur.</exception>
-    IDisposable Enable();
+    IDisposable EnableReading();
+
+    /// <summary>Lecture et suppression.</summary>
+    /// <exception cref="UnauthorizedAccessException">Le processus n'est pas administrateur.</exception>
+    IDisposable EnableDeletion();
 }
 
 /// <summary>Liste fermée des outils Windows lancés : ni nom ni argument libre.</summary>

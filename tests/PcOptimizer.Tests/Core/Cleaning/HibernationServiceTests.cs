@@ -22,8 +22,11 @@ public class HibernationServiceTests
         Assert.Equal(Reversibility.Reversible, recap.Reversibility);
         Assert.Equal(8_000, recap.EstimatedGainBytes);
         Assert.Contains(recap.Lines, l => l.Label == "Démarrage rapide");
-        Assert.Contains("batterie", Assert.Single(recap.Warnings), StringComparison.Ordinal);
-        Assert.Empty(Service.Simulate(_probe.Status with { IsLaptop = false }, enable: false).Recap.Warnings);
+        Assert.Contains(recap.Warnings, w => w.Contains("Batterie vide", StringComparison.Ordinal));
+        Assert.Contains(recap.Warnings, w => w.Contains("action batterie critique", StringComparison.Ordinal));
+        var desktop = Service.Simulate(_probe.Status with { IsLaptop = false }, enable: false).Recap;
+        Assert.Contains("Coupure de courant", Assert.Single(desktop.Warnings), StringComparison.Ordinal);
+        Assert.Equal(3, Service.Simulate(_probe.Status with { IsLaptop = null }, enable: false).Recap.Warnings.Count);
     }
 
     [Fact]

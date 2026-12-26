@@ -1,47 +1,36 @@
-using System.IO.Enumeration;
 using PcOptimizer.Core.Cleaning;
 using PcOptimizer.Windows.FileSystem;
 using PcOptimizer.Windows.Interop;
+using PcOptimizer.Windows.Scanning;
 
 namespace PcOptimizer.Windows.Cleaning;
 
 /// <summary>Accès disque du nettoyage : tout passe par <see cref="PinnedEntry"/>, jamais par une suppression par chemin.</summary>
 public sealed class WindowsCleanupFileSystem : ICleanupFileSystem
 {
-    private const FileAttributes RecallOnOpen = (FileAttributes)0x0004_0000;
     private const FileAttributes RecallOnDataAccess = (FileAttributes)0x0040_0000;
 
-    private static readonly EnumerationOptions Everything = new()
+    /// <summary>
+    /// Même liste que l'analyse de disque : par handle, sans suivre de lien, avec la nature de chaque lien donnée par Windows
+    /// sans avoir à ouvrir l'élément.
+    /// </summary>
+    public CleanupFolder List(string directory)
     {
-        AttributesToSkip = 0,
-        IgnoreInaccessible = false,
-        RecurseSubdirectories = false,
-        ReturnSpecialDirectories = false,
-    };
-
-    public IReadOnlyList<CleanupEntry> List(string directory)
-    {
-        ArgumentNullException.ThrowIfNull(directory);
-        var found = new FileSystemEnumerable<(CleanupEntry Entry, FileAttributes Attributes)>(
-            ExtendedPath.Add(directory),
-            static (ref FileSystemEntry entry) => (
-                new CleanupEntry
-                {
-                    Name = entry.FileName.ToString(),
-                    IsDirectory = entry.IsDirectory,
-                    IsCloudOnly = (entry.Attributes & (RecallOnOpen | RecallOnDataAccess | FileAttributes.Offline)) != 0,
-                    Size = entry.IsDirectory ? 0 : entry.Length,
-                    LastWrite = entry.LastWriteTimeUtc,
-                    Created = entry.CreationTimeUtc,
-                },
-                entry.Attributes),
-            Everything);
-        return
+        var (finalPath, entries) = WindowsDirectoryEnumerator.ListPinned(directory);
+        return new(finalPath,
         [
-            .. found.Select(f => f.Attributes.HasFlag(FileAttributes.ReparsePoint) && !f.Entry.IsCloudOnly
-                ? f.Entry with { IsLink = IsLink(Path.Join(directory, f.Entry.Name)) }
-                : f.Entry),
-        ];
+            .. entries.Select(e => new CleanupEntry
+            {
+                Name = e.Name,
+                IsDirectory = e.IsDirectory,
+                IsLink = e.IsLink,
+                IsUnidentified = e.ReparseTag == 0,
+                IsCloudOnly = e.IsCloudOnly,
+                Size = e.LogicalSize,
+                LastWrite = e.LastWrite,
+                Created = e.Created,
+            }),
+        ]);
     }
 
     public CleanupEntry? Find(string path)
@@ -54,6 +43,7 @@ public sealed class WindowsCleanupFileSystem : ICleanupFileSystem
                 Name = Path.GetFileName(path),
                 IsDirectory = entry.IsDirectory,
                 IsLink = entry.IsLink,
+                IsUnidentified = entry.Attributes.HasFlag(FileAttributes.ReparsePoint) && entry.ReparseTag == 0,
                 IsCloudOnly = IsCloudOnly(entry),
                 Size = entry.IsDirectory ? 0 : entry.Size,
                 LastWrite = entry.LastWriteUtc,
@@ -76,20 +66,6 @@ public sealed class WindowsCleanupFileSystem : ICleanupFileSystem
     // RecallOnOpen n'a ce sens que dans une liste : sur un handle, le même bit signale des attributs étendus.
     private static bool IsCloudOnly(PinnedEntry entry) =>
         (entry.Attributes & (RecallOnDataAccess | FileAttributes.Offline)) != 0;
-
-    private static bool IsLink(string path)
-    {
-        try
-        {
-            using var entry = PinnedEntry.Open(path, PinOptions.None);
-            return entry.IsLink;
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            // Nature inconnue : traité comme un lien, donc jamais parcouru.
-            return true;
-        }
-    }
 
     private sealed class Handle(PinnedEntry entry) : ICleanupHandle
     {
@@ -120,6 +96,8 @@ public sealed class WindowsCleanupFileSystem : ICleanupFileSystem
         public DateTimeOffset LastWrite => entry.LastWriteUtc;
 
         public DateTimeOffset Created => entry.CreationUtc;
+
+        public DateTimeOffset? Changed => entry.ChangeTimeUtc;
 
         public uint LinkCount => entry.LinkCount;
 

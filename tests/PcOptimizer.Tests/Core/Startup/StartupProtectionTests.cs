@@ -40,13 +40,21 @@ public class StartupProtectionTests
         Assert.Null(StartupProtection.FindReason(Entry(name, publisher)));
 
     [Theory]
+    [InlineData("OneDrive", "Microsoft Corporation", "sauvegarde")]
+    [InlineData("GoogleDriveFS", "Google LLC", "sauvegarde")]
+    [InlineData("Dropbox", "Dropbox, Inc.", "sauvegarde")]
+    [InlineData("iCloudServices", "Apple Inc.", "sauvegarde")]
+    [InlineData("Acronis True Image", "Acronis International GmbH", "sauvegarde")]
+    [InlineData("Veeam.EndPoint.Tray", null, "sauvegarde")]
+    [InlineData("Reflect UI", "Macrium Software", "sauvegarde")]
+    [InlineData("x", "EaseUS", "sauvegarde")]
     [InlineData("SynTPEnh", null, "pavé tactile")]
     [InlineData("x", "ELAN Microelectronics Corp.", "pavé tactile")]
     [InlineData("RTHDVCPL", null, "son")]
     [InlineData("x", "Waves Audio Ltd.", "son")]
     [InlineData("NvBackend", null, "carte graphique")]
     [InlineData("IgfxTray", null, "carte graphique")]
-    public void Les_utilitaires_de_pilotes_avertissent_sans_bloquer(string name, string? publisher, string expected) =>
+    public void Les_utilitaires_de_pilotes_et_de_sauvegarde_avertissent_sans_bloquer(string name, string? publisher, string expected) =>
         Assert.Contains(expected, StartupProtection.FindWarning(Entry(name, publisher)), StringComparison.Ordinal);
 
     [Theory]

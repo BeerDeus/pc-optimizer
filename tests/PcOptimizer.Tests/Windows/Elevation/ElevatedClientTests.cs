@@ -40,6 +40,14 @@ public class ElevatedClientTests
     }
 
     [Fact]
+    public async Task Un_probleme_autour_du_programme_empeche_de_demander_les_droits()
+    {
+        var client = new ElevatedClient(_ => throw new InvalidOperationException("Ne doit jamais être lancé."), null, () => "DLL suspecte");
+        var responses = await client.SendAsync(Batch, null, default);
+        Assert.All(responses, r => Assert.Equal((ElevatedStatus.Failed, "DLL suspecte"), (r.Status, r.Message)));
+    }
+
+    [Fact]
     public async Task Un_lancement_impossible_est_explique()
     {
         var responses = await new ElevatedClient(_ => throw new Win32Exception(2), null).SendAsync(Batch, null, default);
@@ -86,8 +94,9 @@ public class ElevatedClientTests
         using var other = Command("/k");
         try
         {
-            Assert.True(ProgramIdentity.IsSameProgram(Environment.ProcessId));
-            Assert.False(ProgramIdentity.IsSameProgram(other.Id));
+            using var own = ProgramIdentity.OpenIfSameProgram(Environment.ProcessId);
+            Assert.False(own!.IsInvalid);
+            Assert.Null(ProgramIdentity.OpenIfSameProgram(other.Id));
         }
         finally
         {

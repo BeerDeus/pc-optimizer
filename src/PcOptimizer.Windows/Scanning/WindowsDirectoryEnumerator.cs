@@ -30,6 +30,24 @@ public sealed class WindowsDirectoryEnumerator : IDirectoryEnumerator
         ArgumentException.ThrowIfNullOrEmpty(directory);
         using var placeholders = PlaceholderScope.Expose();
         using var handle = Open(directory);
+        return List(handle, directory, method);
+    }
+
+    /// <summary>Liste un dossier et rend le chemin réel du handle qui a servi à le lister.</summary>
+    internal static (string FinalPath, IReadOnlyList<RawEntry> Entries) ListPinned(string directory)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(directory);
+        using var placeholders = PlaceholderScope.Expose();
+        using var handle = Open(directory);
+        var final = FileNative.FinalPath(handle) ?? throw new IOException("Emplacement réel illisible : " + directory);
+
+        // La liste par nom (repli) rouvrirait le dossier par son chemin : on lui donne celui qui vient d'être vérifié.
+        var path = ExtendedPath.Remove(final);
+        return (path, List(handle, path, ListingMethod.IdBoth));
+    }
+
+    private static List<RawEntry> List(SafeFileHandle handle, string directory, ListingMethod method)
+    {
         var entries = new List<RawEntry>();
         if (method == ListingMethod.IdBoth
             && TryListByHandle(

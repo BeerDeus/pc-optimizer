@@ -27,23 +27,35 @@ public sealed class WindowsUpdateActivity : IUpdateActivityReader
     /// </summary>
     private static readonly string[] Installers = ["wusa", "SetupHost", "WindowsUpdateBox"];
 
-    public UpdateActivity Read()
+    public UpdateActivity Read() => new UpdateSignals(
+        AutomationNative.ReadBoolean(UpdateInstaller, "IsBusy"),
+        ReadInstallers(),
+        AutomationNative.ReadBoolean(UpdateSystemInfo, "RebootRequired"),
+        ReadRebootKeys()).Evaluate();
+
+    public UpdateActivity ReadWithoutService() => new UpdateSignals(false, ReadInstallers(), false, ReadRebootKeys()).Evaluate();
+
+    private static bool? ReadInstallers()
     {
         try
         {
-            if (AutomationNative.ReadBoolean(UpdateInstaller, "IsBusy") == true || Installers.Any(IsRunning))
-            {
-                return UpdateActivity.Installing;
-            }
-
-            return AutomationNative.ReadBoolean(UpdateSystemInfo, "RebootRequired") == true || RebootKeys.Any(Exists)
-                ? UpdateActivity.RebootPending
-                : UpdateActivity.None;
+            return Installers.Any(IsRunning);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or SecurityException
-            or InvalidOperationException or Win32Exception)
+        catch (Exception e) when (e is InvalidOperationException or Win32Exception)
         {
-            return UpdateActivity.Unknown;
+            return null;
+        }
+    }
+
+    private static bool? ReadRebootKeys()
+    {
+        try
+        {
+            return RebootKeys.Any(Exists);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or SecurityException)
+        {
+            return null;
         }
     }
 

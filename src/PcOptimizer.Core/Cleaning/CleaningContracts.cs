@@ -88,6 +88,12 @@ public sealed record CategoryAnalysis
     public int? PersonalFileCount { get; init; }
 
     public long? PersonalFileBytes { get; init; }
+
+    /// <summary>
+    /// Corbeille seulement : contenu relevé sur chaque disque interne. À l'exécution, un disque dont le contenu a changé
+    /// n'est pas vidé.
+    /// </summary>
+    public IReadOnlyList<RecycleBinUsage>? RecycleBins { get; init; }
 }
 
 public sealed record CleanupPlan(IReadOnlyList<CategoryAnalysis> Categories, bool CreateRestorePoint);

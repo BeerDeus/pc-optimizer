@@ -29,7 +29,7 @@ public class CleanupServiceTests
         var time = new FixedTime(FakeCleanupFileSystem.Now);
         _service = new(new()
         {
-            Engine = new(_files, new PathGuard(locations, new FakeResolver()), locations, time),
+            Engine = new(_files, new PathGuard(locations, new FakeResolver()), locations, time, () => TimeSpan.FromHours(5)),
             Files = _files,
             Locations = locations,
             Programs = _programs,
@@ -194,6 +194,20 @@ public class CleanupServiceTests
     }
 
     [Fact]
+    public async Task Windows_old_sans_document_trouve_avertit_quand_meme_des_donnees_de_programmes()
+    {
+        var recap = (await _service.SimulateAsync(
+            [new()
+            {
+                Category = CleanupCatalog.Get(CleanupCategoryId.WindowsOld), Availability = CategoryAvailability.Available,
+                EstimatedBytes = 1, PersonalFileCount = 0, PersonalFileBytes = 0,
+            }],
+            false,
+            default)).Recap;
+        Assert.Contains(recap.Warnings, w => w.Contains("courriers, mots de passe", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task Une_mesure_administrateur_refusee_garde_l_analyse()
     {
         _elevated.Answer = _ => new() { Status = ElevatedStatus.Declined };
@@ -235,6 +249,7 @@ public class CleanupServiceTests
     {
         _files.File(@"C:\Windows\Temp\a.tmp", 5);
         _files.File(@"C:\Windows\SoftwareDistribution\Download\a.cab", 6);
+        CategoryAnalysis[] selected = [await Analyze(CleanupCategoryId.WindowsTemp), await Analyze(CleanupCategoryId.WindowsUpdateCache)];
         _storage.FreeBytes.Enqueue(1000); // simulation
         _storage.FreeBytes.Enqueue(1000);
         _storage.FreeBytes.Enqueue(1011);
@@ -242,7 +257,7 @@ public class CleanupServiceTests
         {
             Status = ElevatedStatus.Succeeded, FreedBytes = ((CleanSystemCategoryRequest)r).Category == CleanupCategoryId.WindowsTemp ? 5 : 6, IsVerified = true,
         };
-        var report = await Execute(false, await Analyze(CleanupCategoryId.WindowsTemp), await Analyze(CleanupCategoryId.WindowsUpdateCache));
+        var report = await Execute(false, selected);
         Assert.Equal(2, Assert.Single(_elevated.Batches).Count);
         Assert.Equal((ActionOutcome.Succeeded, 11L), (report.Outcome, report.FreedBytes));
         Assert.Equal(VerificationState.Verified, report.Verification.State);
@@ -267,6 +282,90 @@ public class CleanupServiceTests
         _bin.Content[@"D:\"] = (12, 1);
         var report = await Execute(false, await Analyze(CleanupCategoryId.RecycleBin));
         Assert.Equal((ActionOutcome.Succeeded, 42L, 4), (report.Outcome, report.FreedBytes, report.ProcessedCount));
+    }
+
+    [Theory]
+    [InlineData(@"E:\")]
+    [InlineData(@"F:\")]
+    [InlineData(@"G:\")]
+    public async Task La_corbeille_d_un_disque_externe_ou_inconnu_est_exclue_et_signalee(string root)
+    {
+        _bin.Content[root] = (3000, 3);
+        var analysis = await Analyze(CleanupCategoryId.RecycleBin);
+        Assert.Equal(CategoryAvailability.Blocked, analysis.Availability);
+        Assert.Contains(root[..2], analysis.Note, StringComparison.Ordinal);
+
+        _bin.Content[@"C:\"] = (30, 3);
+        analysis = await Analyze(CleanupCategoryId.RecycleBin);
+        Assert.Equal((CategoryAvailability.Available, 30L), (analysis.Availability, analysis.EstimatedBytes));
+        await Execute(false, analysis);
+        Assert.Equal([@"C:\"], _bin.Emptied);
+    }
+
+    [Fact]
+    public async Task Sans_information_sur_les_disques_aucune_corbeille_n_est_proposee()
+    {
+        _storage.Fails = true;
+        _bin.Content[@"C:\"] = (30, 3);
+        Assert.Equal(CategoryAvailability.Blocked, (await Analyze(CleanupCategoryId.RecycleBin)).Availability);
+    }
+
+    [Fact]
+    public async Task Le_recapitulatif_nomme_chaque_corbeille()
+    {
+        _bin.Content[@"C:\"] = (30, 3);
+        _bin.Content[@"D:\"] = (12, 1);
+        var recap = (await _service.SimulateAsync([await Analyze(CleanupCategoryId.RecycleBin)], false, default)).Recap;
+        Assert.Equal(["Corbeille du disque C:", "Corbeille du disque D:"], recap.Lines.Select(l => l.Label));
+        Assert.Equal("12\u00A0o, 1 élément", recap.Lines[1].Value);
+    }
+
+    [Fact]
+    public async Task Une_corbeille_echangee_entre_deux_disques_n_est_pas_videe()
+    {
+        _bin.Content[@"C:\"] = (5000, 10);
+        _bin.Content[@"D:\"] = (0, 0);
+        var analysis = await Analyze(CleanupCategoryId.RecycleBin);
+        _bin.Content[@"C:\"] = (1000, 2);
+        _bin.Content[@"D:\"] = (3000, 3);
+        Assert.Equal(ActionOutcome.Failed, (await Execute(false, analysis)).Outcome);
+        Assert.Empty(_bin.Emptied);
+    }
+
+    [Fact]
+    public async Task Une_seule_corbeille_modifiee_n_empeche_pas_de_vider_l_autre()
+    {
+        _bin.Content[@"C:\"] = (30, 3);
+        _bin.Content[@"D:\"] = (12, 1);
+        var analysis = await Analyze(CleanupCategoryId.RecycleBin);
+        _bin.Content[@"D:\"] = (11, 1);
+        var report = await Execute(false, analysis);
+        Assert.Equal((ActionOutcome.Partial, 30L), (report.Outcome, report.FreedBytes));
+        Assert.Equal([@"C:\"], _bin.Emptied);
+    }
+
+    [Fact]
+    public async Task Le_resultat_de_l_outil_de_Windows_n_est_pas_dit_remesure()
+    {
+        _elevated.Answer = _ => new() { Status = ElevatedStatus.Succeeded, ProcessedCount = 1 };
+        var report = await Execute(false, await Analyze(CleanupCategoryId.ComponentStore));
+        Assert.Equal((ActionOutcome.Succeeded, VerificationState.NotVerifiable), (report.Outcome, report.Verification.State));
+        Assert.Contains("n'a pas été remesuré", report.Verification.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("Nouvelle mesure faite", report.Verification.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Une_annulation_partielle_n_est_jamais_annoncee_verifiee()
+    {
+        _files.File(@"C:\Windows\Temp\a.tmp", 5);
+        _files.File(Local + @"\Temp\a.tmp", 10);
+        _files.File(Local + @"\Temp\b.tmp", 10);
+        var simulation = await _service.SimulateAsync(
+            [await Analyze(CleanupCategoryId.WindowsTemp), await Analyze(CleanupCategoryId.UserTemp)], false, default);
+        using var cancel = new CancellationTokenSource();
+        _files.AfterDelete = _ => cancel.Cancel();
+        var report = await _service.ExecuteAsync(simulation.Confirm(), null, cancel.Token);
+        Assert.Equal((ActionOutcome.Cancelled, VerificationState.NotVerifiable), (report.Outcome, report.Verification.State));
     }
 
     [Fact]

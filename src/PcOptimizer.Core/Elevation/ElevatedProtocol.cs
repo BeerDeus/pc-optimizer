@@ -65,7 +65,7 @@ internal static class ElevatedProtocol
         RespectNullableAnnotations = true,
         RespectRequiredConstructorParameters = true,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-        Converters = { new JsonStringEnumConverter(namingPolicy: null, allowIntegerValues: false) },
+        Converters = { new StrictEnumConverterFactory() },
     };
 
     public static byte[] Encode<T>(T message, int limit)

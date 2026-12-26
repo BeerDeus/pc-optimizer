@@ -16,11 +16,11 @@ public class RealCleanupTests
         using var pc = new FakePc();
         var accents = pc.TempFile(@"été\ça marche – œuvre.tmp", "12345");
         var readOnly = pc.TempFile("lecture seule.tmp", "123");
-        FakePc.MakeOld(pc.Temp);
         File.SetAttributes(readOnly, FileAttributes.ReadOnly);
+        FakePc.MakeOld(pc.Temp);
         var recent = pc.TempFile("récent.tmp");
         var extracted = pc.TempFile("extrait.tmp");
-        File.SetLastWriteTimeUtc(extracted, DateTime.UtcNow.AddYears(-3));
+        FakePc.SetDates(extracted, DateTime.UtcNow.AddYears(-3), alsoChangeTime: false);
 
         var measure = pc.Engine.Measure(CleanupCategoryId.UserTemp, null, null, default);
         Assert.Equal((8, 2), (measure.Bytes, measure.Files));
@@ -31,6 +31,59 @@ public class RealCleanupTests
         Assert.False(Directory.Exists(Path.GetDirectoryName(accents)));
         Assert.True(File.Exists(recent) && File.Exists(extracted));
         Assert.True(Directory.Exists(pc.Temp));
+    }
+
+    [Fact]
+    public void Un_installateur_en_cours_qui_remet_d_anciennes_dates_est_epargne()
+    {
+        using var pc = new FakePc();
+        var date = DateTime.UtcNow.AddYears(-2);
+        var library = pc.TempFile(@"nsA1B2.tmp\setup.dll");
+        FakePc.SetDates(library, date, alsoChangeTime: false);
+
+        // Pire cas : le dossier aussi a retrouvé ses dates d'origine.
+        FakePc.SetDates(Path.GetDirectoryName(library)!, date, alsoChangeTime: false);
+        Assert.Equal(0, pc.Engine.Measure(CleanupCategoryId.UserTemp, null, null, default).Files);
+        Assert.Equal(0, Clean(pc, CleanupCategoryId.UserTemp).DeletedFiles);
+        Assert.True(File.Exists(library));
+    }
+
+    [Fact]
+    public void Un_vieux_fichier_renomme_aujourd_hui_dans_Temp_est_epargne()
+    {
+        using var pc = new FakePc();
+        var original = pc.TempFile("ancien nom.tmp");
+        FakePc.MakeOld(pc.Temp);
+        var renamed = Path.Combine(pc.Temp, "nouveau nom.tmp");
+        File.Move(original, renamed);
+        Assert.Equal(0, Clean(pc, CleanupCategoryId.UserTemp).DeletedFiles);
+        Assert.True(File.Exists(renamed));
+    }
+
+    [Fact]
+    public void Le_dossier_d_extraction_NET_est_conserve()
+    {
+        using var pc = new FakePc();
+        var library = pc.TempFile(@".net\PCOptimizer\abc\wpfgfx_cor3.dll");
+        FakePc.MakeOld(pc.Temp);
+        var run = Clean(pc, CleanupCategoryId.UserTemp);
+        Assert.Equal(0, run.DeletedFiles);
+        Assert.Empty(run.Skipped);
+        Assert.True(File.Exists(library));
+    }
+
+    [Fact]
+    public void Lister_un_dossier_rend_son_chemin_reel_et_refuse_un_lien()
+    {
+        using var pc = new FakePc();
+        var target = pc.Folder.Folder(@"Données\été");
+        pc.Folder.File(@"Données\été\a.txt");
+        var link = pc.Folder.Junction("lien", pc.Folder.Combine("Données"));
+        var listed = pc.Files.List(Path.Combine(link, "été"));
+        Assert.Equal(target, listed.FinalPath, ignoreCase: true);
+        Assert.Equal("a.txt", Assert.Single(listed.Entries).Name);
+        Assert.Throws<IOException>(() => pc.Files.List(link));
+        Assert.True(Assert.Single(pc.Files.List(pc.Folder.Path).Entries, e => e.Name == "lien").IsLink);
     }
 
     [Fact]
@@ -52,7 +105,7 @@ public class RealCleanupTests
         var document = pc.Folder.File(@"Users\Zoé\Documents\thèse.docx");
         FakePc.MakeOld(Path.GetDirectoryName(document)!);
         var link = pc.Folder.Junction(@"Users\Zoé\AppData\Local\Temp\piège", Path.GetDirectoryName(document)!);
-        Directory.SetCreationTimeUtc(link, DateTime.UtcNow.AddDays(-30));
+        FakePc.SetDates(link, DateTime.UtcNow.AddDays(-30), alsoChangeTime: true);
         var run = Clean(pc, CleanupCategoryId.UserTemp);
         Assert.Equal(0, run.DeletedFiles + run.DeletedFolders);
         Assert.Equal(1, run.Skipped[SkipReason.Link]);
@@ -80,6 +133,7 @@ public class RealCleanupTests
         var run = pc.CreateEngine(files).Clean(CleanupCategoryId.UserTemp, null, null, default);
         Assert.True(files.HasSwapped);
         Assert.Equal(0, run.DeletedFiles);
+        Assert.Equal(1, run.Skipped[SkipReason.Changed]);
         Assert.Equal("irremplaçable", File.ReadAllText(document));
     }
 
@@ -177,7 +231,7 @@ public class RealCleanupTests
     {
         public bool HasSwapped { get; private set; }
 
-        public IReadOnlyList<CleanupEntry> List(string directory) => inner.List(directory);
+        public CleanupFolder List(string directory) => inner.List(directory);
 
         public CleanupEntry? Find(string path) => inner.Find(path);
 

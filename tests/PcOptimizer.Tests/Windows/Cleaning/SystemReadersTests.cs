@@ -58,18 +58,18 @@ public class SystemReadersTests
     [Theory]
     [InlineData(SystemCommand.HibernationOn, "powercfg.exe", "/hibernate on")]
     [InlineData(SystemCommand.HibernationOff, "powercfg.exe", "/hibernate off")]
-    [InlineData(SystemCommand.AnalyzeComponentStore, "dism.exe", "/English /Online /Cleanup-Image /AnalyzeComponentStore")]
-    [InlineData(SystemCommand.CleanComponentStore, "dism.exe", "/Online /Cleanup-Image /StartComponentCleanup")]
+    [InlineData(SystemCommand.AnalyzeComponentStore, "dism.exe", @"/English /Online /Cleanup-Image /AnalyzeComponentStore /ScratchDir:C:\protégé")]
+    [InlineData(SystemCommand.CleanComponentStore, "dism.exe", @"/Online /Cleanup-Image /StartComponentCleanup /ScratchDir:C:\protégé")]
     public void Les_outils_sont_decrits_par_chemin_absolu_sans_etre_lances(SystemCommand command, string tool, string arguments)
     {
-        var info = WindowsSystemCommands.Describe(command);
+        var info = WindowsSystemCommands.Describe(command, @"C:\protégé");
         Assert.Equal(Path.Combine(Environment.SystemDirectory, tool), info.FileName, ignoreCase: true);
         Assert.True(File.Exists(info.FileName));
         Assert.Equal(arguments, string.Join(' ', info.ArgumentList));
         Assert.DoesNotContain(info.ArgumentList, a => a.Contains("ResetBase", StringComparison.OrdinalIgnoreCase));
         Assert.False(info.UseShellExecute);
-        Assert.Equal(
-            Path.Combine(new WindowsSystemLocations().Get().WindowsDirectory, "Temp"), info.Environment["TEMP"], ignoreCase: true);
+        Assert.Equal((@"C:\protégé", @"C:\protégé"), (info.Environment["TEMP"], info.Environment["TMP"]));
+        Assert.Equal(new WindowsSystemLocations().Get().WindowsDirectory, info.Environment["SystemRoot"], ignoreCase: true);
         Assert.DoesNotContain(info.Environment.Keys, k => k.StartsWith("DOTNET_", StringComparison.OrdinalIgnoreCase));
     }
 }
