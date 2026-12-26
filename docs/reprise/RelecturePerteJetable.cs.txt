@@ -1,0 +1,158 @@
+using PcOptimizer.Core.Actions;
+using PcOptimizer.Core.Cleaning;
+using PcOptimizer.Core.Elevation;
+using PcOptimizer.Core.Safety;
+using PcOptimizer.Core.Startup;
+using PcOptimizer.Tests.Core.Cleaning;
+using PcOptimizer.Tests.Core.Safety;
+using Xunit.Abstractions;
+
+namespace PcOptimizer.Tests.Core;
+
+// Chaque test affirme le comportement SOUHAITÉ : un échec prouve le problème.
+public class RelecturePerteJetable(ITestOutputHelper output)
+{
+    private const string Temp = @"C:\Users\Zoé\AppData\Local\Temp";
+    private readonly FakeCleanupFileSystem _files = new();
+    private readonly FakeResolver _resolver = new();
+    private readonly FakeRecycleBin _bin = new();
+    private readonly FakeStorage _storage = new();
+    private readonly FakeElevatedClient _elevated = new();
+
+    private CleanupEngine Engine { get { var l = new FakeLocations(); return new(_files, new PathGuard(l, _resolver), l, new FixedTime(FakeCleanupFileSystem.Now)); } }
+
+    private CleanupService Service => new(new()
+    {
+        Engine = Engine, Files = _files, Locations = new FakeLocations(), Programs = new FakePrograms(), RecycleBin = _bin,
+        Updates = new FakeUpdates(), Storage = _storage, Elevated = _elevated, History = new FakeHistory(),
+        Time = new FixedTime(FakeCleanupFileSystem.Now),
+    });
+
+    [Fact]
+    public void P1_vieux_fichier_dans_dossier_cree_hier()
+    {
+        var folder = _files.Folder(Temp + @"\nsA1B2.tmp");
+        folder.Created = folder.LastWrite = FakeCleanupFileSystem.Now.AddMinutes(-5);
+        _files.File(Temp + @"\nsA1B2.tmp\setup.dll");
+        var run = Engine.Clean(CleanupCategoryId.UserTemp, null, null, default);
+        output.WriteLine($"supprimés={run.DeletedFiles}");
+        Assert.True(_files.Exists(Temp + @"\nsA1B2.tmp\setup.dll"));
+    }
+
+    [Fact]
+    public async Task P2_corbeille_dont_le_contenu_a_ete_echange()
+    {
+        _bin.Content[@"C:\"] = (5000, 10);
+        _bin.Content[@"D:\"] = (0, 0);
+        var s = Service;
+        var a = (await s.AnalyzeAsync(null, default)).Single(x => x.Category.Id == CleanupCategoryId.RecycleBin);
+        _bin.Content[@"C:\"] = (1000, 2);
+        _bin.Content[@"D:\"] = (3000, 3);
+        var sim = await s.SimulateAsync([a], false, default);
+        foreach (var l in sim.Recap.Lines) output.WriteLine($"{l.Label}={l.Value}");
+        foreach (var w in sim.Recap.Warnings) output.WriteLine("avert: " + w);
+        var r = await s.ExecuteAsync(sim.Confirm(), null, default);
+        output.WriteLine(r.Outcome + " " + r.Summary);
+        Assert.Equal((3000L, 3L), _bin.Content[@"D:\"]);
+    }
+
+    [Fact]
+    public async Task P2b_corbeille_autre_disque_nomme_dans_le_recapitulatif()
+    {
+        _bin.Content[@"C:\"] = (10, 1);
+        _bin.Content[@"E:\"] = (3000, 3);
+        var s = Service;
+        var a = (await s.AnalyzeAsync(null, default)).Single(x => x.Category.Id == CleanupCategoryId.RecycleBin);
+        var recap = (await s.SimulateAsync([a], false, default)).Recap;
+        Assert.Contains("E:", string.Join("|", recap.Lines.Select(l => l.Label + l.Value).Concat(recap.Warnings)), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(@"D:\Profils\Paul\Documents\a.txt")]
+    [InlineData(@"D:\Profils\Paul\NTUSER.DAT")]
+    [InlineData(@"D:\Profils\Zoé\NTUSER.DAT")]
+    [InlineData(@"D:\Profils\Paul\AppData\Roaming\x")]
+    public void P3_dossier_Users_deporte(string path)
+    {
+        _resolver.Links[@"C:\Users"] = @"D:\Profils";
+        var guard = new PathGuard(new FakeLocations(), _resolver);
+        output.WriteLine(guard.CheckMoveSource(path).Reason.ToString());
+        Assert.False(guard.CheckMoveSource(path).IsAllowed);
+    }
+
+    [Theory]
+    [InlineData("OneDrive", "Microsoft Corporation")]
+    [InlineData("Dropbox", "Dropbox, Inc.")]
+    [InlineData("Acronis True Image", "Acronis International GmbH")]
+    public void P4_sauvegarde_desactivee_sans_avertissement(string name, string publisher)
+    {
+        var e = new StartupEntry { Id = "RegistryUser|x", Name = name, Publisher = publisher, Source = StartupSource.RegistryUser, IsEnabled = true };
+        Assert.True(StartupProtection.FindReason(e) is not null || StartupProtection.FindWarning(e) is not null);
+    }
+
+    [Fact]
+    public void P5_courrier_Outlook_dans_Windows_old()
+    {
+        const string pst = @"C:\Windows.old\Users\Paul\AppData\Local\Microsoft\Outlook\archive.pst";
+        _files.File(pst, 4_000_000_000);
+        var cleaner = new WindowsOldCleaner(Engine, _files, new FakeLocations(), new FakePrivileges());
+        output.WriteLine(cleaner.Measure(null, default).Note);
+        var r = cleaner.Clean(0, null, default);
+        output.WriteLine(r.Status.ToString());
+        Assert.True(_files.Exists(pst));
+    }
+
+    [Fact]
+    public async Task P6_verification_dism()
+    {
+        _elevated.Answer = _ => new() { Status = ElevatedStatus.Succeeded, ProcessedCount = 1, IsVerified = true };
+        var s = Service;
+        var a = (await s.AnalyzeAsync(null, default)).Single(x => x.Category.Id == CleanupCategoryId.ComponentStore);
+        var r = await s.ExecuteAsync((await s.SimulateAsync([a], false, default)).Confirm(), null, default);
+        output.WriteLine(r.Verification.ToString());
+        Assert.DoesNotContain("Nouvelle mesure faite", r.Verification.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task P7_verification_apres_annulation()
+    {
+        _files.File(@"C:\Users\Zoé\AppData\Local\Microsoft\Windows\Explorer\thumbcache_1.db");
+        _files.File(@"C:\Users\Zoé\AppData\Local\Temp\a.tmp");
+        _files.File(@"C:\Users\Zoé\AppData\Local\Temp\b.tmp");
+        _elevated.Answer = _ => new() { Status = ElevatedStatus.Succeeded, ProcessedCount = 1, IsVerified = true };
+        var s = Service;
+        var all = await s.AnalyzeAsync(null, default);
+        using var cancel = new CancellationTokenSource();
+        _files.AfterDelete = _ => cancel.Cancel();
+        var sim = await s.SimulateAsync([.. all.Where(x => x.Category.Id is CleanupCategoryId.ComponentStore or CleanupCategoryId.UserTemp)], false, default);
+        var r = await s.ExecuteAsync(sim.Confirm(), null, cancel.Token);
+        output.WriteLine(r.Outcome + " / " + r.Verification);
+        Assert.NotEqual(VerificationState.Verified, r.Verification.State);
+    }
+
+    [Fact]
+    public void P8_veille_pc_fixe()
+    {
+        var sim = new HibernationService(new FakeHibernation(), _elevated, new FakeHistory()).Simulate(new(true, 8000, false), false);
+        Assert.NotEmpty(sim.Recap.Warnings);
+    }
+
+    [Fact]
+    public void P9_lien_illisible_dans_Windows_old_Users()
+    {
+        // WindowsCleanupFileSystem.IsLink rend « lien » quand il n'a pas pu ouvrir l'élément.
+        _files.Link(@"C:\Windows.old\Users\Paul\OneDrive");
+        var m = new WindowsOldCleaner(Engine, _files, new FakeLocations(), new FakePrivileges()).Measure(null, default);
+        output.WriteLine(m.Note);
+        Assert.Null(m.PersonalFileCount);
+    }
+
+    [Fact]
+    public void P10_dll_de_l_application_dans_Temp()
+    {
+        const string dll = Temp + @"\.net\PCOptimizer\abc\PresentationNative_cor3.dll";
+        _files.File(dll);
+        Engine.Clean(CleanupCategoryId.UserTemp, null, null, default);
+        Assert.True(_files.Exists(dll));
+    }
+}
