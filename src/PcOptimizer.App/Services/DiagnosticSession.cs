@@ -27,18 +27,20 @@ public sealed class DiagnosticSession(
     });
 
     /// <summary>Une fenêtre d'accord administrateur, puis une lecture seule. Le statut distingue refus et échec.</summary>
-    public async Task<(OperationResult Operation, ElevatedStatus? Status)> ReadMoreAsync()
+    public async Task<(OperationResult Operation, ElevatedStatus? Status, string? Reason)> ReadMoreAsync()
     {
         if (Latest is not { } latest)
         {
-            return (new OperationResult(OperationStatus.Busy), null);
+            return (new OperationResult(OperationStatus.Busy), null, null);
         }
 
         ElevatedStatus? status = null;
+        string? reason = null;
         var operation = await Operations.RunAsync("Lecture détaillée", async (progress, token) =>
         {
             var responses = await elevated.SendAsync([new ReadDeepDiagnosticsRequest()], progress, token);
             var response = responses.Count > 0 ? responses[0] : null;
+            reason = response?.Message;
             status = response switch
             {
                 null => ElevatedStatus.Failed,
@@ -50,7 +52,7 @@ public sealed class DiagnosticSession(
                 await PublishAsync(DiskHealthEvaluator.Merge(latest.Snapshot, response!.DeepDiagnostics!), token);
             }
         });
-        return (operation, status);
+        return (operation, status, reason);
     }
 
     private async Task PublishAsync(DiagnosticSnapshot snapshot, CancellationToken token)

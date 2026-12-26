@@ -70,7 +70,7 @@ public sealed class ElevatedClient : IElevatedClient
             {
                 return cancellationToken.IsCancellationRequested
                     ? All(ElevatedStatus.Cancelled, "Annulé avant d'avoir commencé.")
-                    : All(ElevatedStatus.Failed, "Le processus administrateur n'a pas répondu. Rien n'a été modifié.");
+                    : All(ElevatedStatus.Failed, DescribeSilence(process));
             }
 
             // Un autre programme a pu se connecter le premier : on ne lui parle pas.
@@ -79,7 +79,10 @@ public sealed class ElevatedClient : IElevatedClient
                 return All(ElevatedStatus.Failed, "Un autre programme a répondu à la place de PC Optimizer. Par sécurité, rien n'a été demandé.");
             }
 
-            return await ElevatedClientSession.RunAsync(pipe, requests, progress, _limits, cancellationToken).ConfigureAwait(false);
+            var responses = await ElevatedClientSession.RunAsync(pipe, requests, progress, _limits, cancellationToken).ConfigureAwait(false);
+            return ExitCodeOf(process) is { } code and not 0
+                ? [.. responses.Select(r => r.Status == ElevatedStatus.Failed ? r with { Message = $"{r.Message} (code {code})" } : r)]
+                : responses;
         }
         catch (Win32Exception e) when (e.NativeErrorCode == ElevationNative.ErrorCancelled)
         {
@@ -109,6 +112,24 @@ public sealed class ElevatedClient : IElevatedClient
         finally
         {
             await timeout.CancelAsync().ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Le code de sortie (<see cref="ElevatedWorker.ExitCode"/>) permet de comprendre une panne sans journal côté administrateur.</summary>
+    private static string DescribeSilence(Process process) => ExitCodeOf(process) is { } code
+        ? $"Le processus administrateur s'est fermé avant de répondre (code {code})."
+        : "Le processus administrateur n'a pas répondu.";
+
+    private static int? ExitCodeOf(Process process)
+    {
+        try
+        {
+            return process.HasExited ? process.ExitCode : null;
+        }
+        catch (Exception e) when (e is Win32Exception or InvalidOperationException or NotSupportedException)
+        {
+            // Processus d'un autre compte : son code n'est pas toujours lisible.
+            return null;
         }
     }
 

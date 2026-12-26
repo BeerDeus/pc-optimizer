@@ -87,7 +87,11 @@ try {
     Cliquer 'Lire plus de détails'
     $r = Attendre 'réponse du processus administrateur' 120 { Textes | Where-Object { $_ -match 'mesures détaillées|accord administrateur n' } | Select-Object -First 1 }
     Write-Host "Processus administrateur : $r"
-    if ($r -notmatch 'ajoutée') { Photo 'echec'; throw "Le processus administrateur n'a pas répondu correctement : $r" }
+    if ($r -notmatch 'ajoutée') {
+        Write-Host "Variables du compte : $((Get-Item 'HKCU:\Environment').Property -join ', ')"
+        Photo 'echec'
+        throw "Le processus administrateur n'a pas répondu correctement : $r"
+    }
 
     Ouvrir 'Espace disque'
     $debut = Get-Date

@@ -163,7 +163,7 @@ public sealed partial class DiagnosticViewModel : ScreenViewModel
     private async Task ReadMoreAsync()
     {
         Notice = null;
-        var (operation, status) = await _session.ReadMoreAsync();
+        var (operation, status, reason) = await _session.ReadMoreAsync();
         if (operation.Status == OperationStatus.Busy)
         {
             return;
@@ -179,7 +179,11 @@ public sealed partial class DiagnosticViewModel : ScreenViewModel
         }
         else if (operation.Status == OperationStatus.Failed || status == ElevatedStatus.Failed)
         {
-            ShowNotice(NoticeKind.Warning, "Les mesures détaillées n'ont pas pu être lues. Rien n'a été modifié et les informations déjà lues restent affichées.");
+            // La raison compte : elle dit souvent quoi faire (fichier suspect à côté du .exe, par exemple).
+            ShowNotice(
+                NoticeKind.Warning,
+                $"Les mesures détaillées n'ont pas pu être lues. {reason} Rien n'a été modifié et les informations déjà lues restent affichées."
+                    .Replace("  ", " ", StringComparison.Ordinal));
         }
         else
         {
