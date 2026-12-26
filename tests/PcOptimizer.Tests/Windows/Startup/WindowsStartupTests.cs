@@ -117,7 +117,7 @@ public class WindowsStartupTests
     [InlineData(new byte[] { 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, false)]
     public void Etat_lu_sur_le_bit_de_poids_faible(byte[] value, bool enabled)
     {
-        Assert.Equal(enabled, StartupApprovedCodec.IsEnabled(value));
+        Assert.Equal(enabled, StartupApprovedValue.Decode(value).IsEnabled);
     }
 
     [Fact]
@@ -125,11 +125,11 @@ public class WindowsStartupTests
     {
         var date = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc);
         byte[] previous = [6, 9, 8, 7, 1, 1, 1, 1, 1, 1, 1, 1, 42];
-        var disabled = StartupApprovedCodec.Write(previous, false, date);
+        var disabled = StartupApprovedValue.Encode(false, date, previous);
         Assert.Equal(new byte[] { 7, 9, 8, 7 }, disabled[..4]);
         Assert.Equal(date.ToFileTimeUtc(), BitConverter.ToInt64(disabled, 4));
         Assert.Equal(new byte[] { 42 }, disabled[12..]);
-        Assert.Equal(new byte[] { 6, 9, 8, 7, 0, 0, 0, 0, 0, 0, 0, 0, 42 }, StartupApprovedCodec.Write(disabled, true, date));
+        Assert.Equal(new byte[] { 6, 9, 8, 7, 0, 0, 0, 0, 0, 0, 0, 0, 42 }, StartupApprovedValue.Encode(true, date, disabled));
         Assert.Equal(6, previous[0]);
     }
 

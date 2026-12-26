@@ -18,7 +18,6 @@ public static class StartupApprovedValue
     private const int DateOffset = 4;
     private const byte DisabledBit = 0x01;
     private const byte DefaultFamily = 0x02;
-    private const byte AlternateFamily = 0x06;
 
     public static StartupApprovedState Decode(ReadOnlySpan<byte> value)
     {
@@ -32,17 +31,14 @@ public static class StartupApprovedValue
 
     /// <param name="enabled">État voulu.</param>
     /// <param name="now">Date enregistrée en cas de désactivation.</param>
-    /// <param name="previous">Valeur actuelle : la variante 0x06/0x07 est conservée, comme le fait Windows.</param>
+    /// <param name="previous">Valeur actuelle : tout ce qui n'est ni l'état ni la date est conservé tel quel.</param>
     public static byte[] Encode(bool enabled, DateTimeOffset now, ReadOnlySpan<byte> previous = default)
     {
-        var family = !previous.IsEmpty && (previous[0] & ~DisabledBit) == AlternateFamily ? AlternateFamily : DefaultFamily;
-        var value = new byte[Length];
-        value[0] = enabled ? family : (byte)(family | DisabledBit);
-        if (!enabled)
-        {
-            BinaryPrimitives.WriteInt64LittleEndian(value.AsSpan(DateOffset), now.ToFileTime());
-        }
-
+        var value = new byte[Math.Max(Length, previous.Length)];
+        previous.CopyTo(value);
+        var family = (byte)(value[0] & ~DisabledBit);
+        value[0] = (byte)((family == 0 ? DefaultFamily : family) | (enabled ? 0 : DisabledBit));
+        BinaryPrimitives.WriteInt64LittleEndian(value.AsSpan(DateOffset), enabled ? 0 : now.ToFileTime());
         return value;
     }
 

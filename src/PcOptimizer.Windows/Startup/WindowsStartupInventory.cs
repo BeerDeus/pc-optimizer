@@ -371,7 +371,7 @@ public sealed class WindowsStartupInventory : IStartupInventory
         parsed is { ExecutablePath: { } path, TargetMissing: false } ? LocalFile.ReadVersion(path) : null;
 
     private static bool IsApproved(RegistryKey? approved, string name) =>
-        StartupApprovedCodec.IsEnabled(approved?.GetValue(name) as byte[]);
+        StartupApprovedValue.Decode(approved?.GetValue(name) as byte[]).IsEnabled;
 
     private static string? CommandLine(string? program, string? arguments)
     {

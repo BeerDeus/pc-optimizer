@@ -74,7 +74,7 @@ public sealed class WindowsStartupWriter(WindowsStartupInventory inventory) : IS
     {
         var (root, path) = inventory.Locations.ApprovedKey(source);
         using var key = root.OpenOrCreate(path);
-        var value = StartupApprovedCodec.Write(key.GetValue(name) as byte[], enabled, DateTime.UtcNow);
+        var value = StartupApprovedValue.Encode(enabled, DateTimeOffset.UtcNow, key.GetValue(name) as byte[]);
         key.SetValue(name, value, RegistryValueKind.Binary);
     }
 
