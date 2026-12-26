@@ -1,0 +1,303 @@
+using PcOptimizer.Core.Safety;
+
+namespace PcOptimizer.Core.Moving;
+
+/// <summary>Fin du déplacement : confirmation (les originaux partent) ou retour (les copies partent).</summary>
+internal sealed partial class MoveEngine
+{
+    private const string OriginalsMissing = "L'ancien emplacement n'existe plus : la copie reste en service et rien n'est supprimé.";
+
+    /// <summary>
+    /// Supprime les originaux dont la copie est relue et identique. Une fois commencé, le retour en arrière n'est plus
+    /// proposé : seule la suite l'est, car chaque original absent a sa copie vérifiée.
+    /// </summary>
+    public void FinalizeMove(CancellationToken cancellationToken)
+    {
+        if (State.Stage is not (MoveStage.AwaitingConfirmation or MoveStage.DeletingOriginals))
+        {
+            throw new MoveFailedException("Ce déplacement n'est pas en attente de confirmation.");
+        }
+
+        RequireVolumes();
+        if (files.Find(State.DestinationPath) is null)
+        {
+            throw new MoveFailedException("La copie est introuvable : aucun original n'est supprimé.");
+        }
+
+        if (State.KnownFolderNew is { } expected
+            && !WindowsPath.AreEqual(UseKnownFolders(k => k.GetPath(Plan.Request.KnownFolder!.Value)), expected))
+        {
+            throw new MoveFailedException("L'emplacement de ce dossier a changé depuis la copie : aucun original n'est supprimé.");
+        }
+
+        if (State.Stage == MoveStage.AwaitingConfirmation)
+        {
+            journal.Write(new(MoveEvent.DeletionStarted));
+        }
+
+        var originals = OriginalRoot();
+        var doomed = State.Files.Where(f => f.Status == JobFileStatus.Copied).ToList();
+        progress.Start("Vérification des copies, puis suppression des originaux", doomed.Sum(f => f.Size) * 2);
+        foreach (var batch in Batches(doomed))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            journal.Write(new(MoveEvent.DeleteIntent) { Indexes = [.. batch.Select(f => f.Index)] });
+            foreach (var file in batch)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                progress.Item(file.RelativePath);
+                var outcome = PairedDeletion.Delete(
+                    files,
+                    guard.CheckMoveSource,
+                    victim: At(originals, file),
+                    twin: At(State.DestinationPath, file),
+                    file.Fingerprint ?? throw new MoveFailedException("Empreinte absente du journal."),
+                    progress.Add,
+                    cancellationToken);
+                Record(outcome, file, MoveEvent.DeleteDone, MoveEvent.OriginalKept);
+            }
+        }
+
+        RemoveDirectories(originals, MoveEvent.DirectoriesDeleteIntent, guard.CheckMoveSource, "Laissé à l'ancien emplacement.");
+        RemoveContainer();
+        journal.Write(new(MoveEvent.Completed));
+    }
+
+    /// <summary>
+    /// Remet l'ancien emplacement en service, puis retire les copies identiques à leur original. Toute copie modifiée ou
+    /// créée depuis est conservée et signalée.
+    /// </summary>
+    /// <param name="allowMissingDestination">
+    /// Vrai si l'utilisateur l'a demandé lui-même : un disque de destination perdu ne doit pas l'empêcher de retrouver
+    /// ses originaux. Les copies restent alors où elles sont.
+    /// </param>
+    /// <param name="cancellationToken">Arrêt entre deux fichiers ; le retour pourra être repris.</param>
+    public void RollBack(bool allowMissingDestination, CancellationToken cancellationToken)
+    {
+        if (State.IsClosed || State.Stage == MoveStage.DeletingOriginals)
+        {
+            throw new MoveFailedException("Le retour en arrière n'est plus possible pour ce déplacement.");
+        }
+
+        RequireVolume(Plan.SourcePath, Plan.SourceVolumeSerial, "d'origine");
+        var destinationPresent = IsVolumePresent(Plan.DestinationPath, Plan.DestinationVolumeSerial);
+        if (!destinationPresent && !allowMissingDestination)
+        {
+            RequireVolume(Plan.DestinationPath, Plan.DestinationVolumeSerial, "de destination");
+        }
+
+        if (State.Stage != MoveStage.RollingBack)
+        {
+            // Avant d'écrire quoi que ce soit : une fois le retour commencé, la confirmation n'est plus proposée.
+            if (State.KnownFolderNew is not null && files.Find(Plan.SourcePath) is null)
+            {
+                throw new MoveFailedException(OriginalsMissing);
+            }
+
+            // Tranché une fois pour toutes, tant que le contenu temporaire est intact.
+            var promoted = State.PromoteStarted
+                && (destinationPresent
+                    ? files.Find(State.PayloadPath) is null && files.Find(State.DestinationPath) is not null
+                    : State.Stage is MoveStage.Promoted or MoveStage.AwaitingConfirmation);
+            journal.Write(new(MoveEvent.RollbackStarted) { Promoted = promoted });
+        }
+
+        progress.Step("Remise en service de l'ancien emplacement");
+        var originals = RestoreOriginalPlace();
+        RestoreKnownFolder(originals);
+        if (!destinationPresent)
+        {
+            Note(State.RollbackOfPromoted ? State.DestinationPath : State.PartialPath,
+                "Le disque de destination n'est pas branché : la copie qui s'y trouve n'a pas été retirée.");
+            journal.Write(new(MoveEvent.RolledBack));
+            return;
+        }
+
+        if (State.RollbackOfPromoted)
+        {
+            RemovePromotedCopies(originals, cancellationToken);
+        }
+        else
+        {
+            RemovePartialCopies(cancellationToken);
+        }
+
+        RemoveContainer();
+        journal.Write(new(MoveEvent.RolledBack));
+    }
+
+    private void RestoreKnownFolder(string originals)
+    {
+        if (State.KnownFolderNew is not { } moved || State.KnownFolderPrevious is not { } previous)
+        {
+            return;
+        }
+
+        var id = Plan.Request.KnownFolder!.Value;
+        var current = UseKnownFolders(k => k.GetPath(id));
+        if (WindowsPath.AreEqual(current, previous))
+        {
+            return;
+        }
+
+        if (!WindowsPath.AreEqual(current, moved))
+        {
+            Note(current, "L'emplacement de ce dossier a été changé par ailleurs : il est laissé tel quel.");
+            return;
+        }
+
+        if (files.Find(originals) is null)
+        {
+            // Les jumeaux manquent : aucune copie ne sera retirée, et Windows doit continuer à la montrer.
+            Note(moved, OriginalsMissing);
+            return;
+        }
+
+        journal.Write(new(MoveEvent.KnownFolderRestoreIntent) { Path = previous });
+        SetKnownFolder(id, previous);
+        journal.Write(new(MoveEvent.KnownFolderRestoreDone));
+    }
+
+    private void RemovePromotedCopies(string originals, CancellationToken cancellationToken)
+    {
+        var doomed = State.Files.Where(f => f.Status == JobFileStatus.Copied).ToList();
+        progress.Start("Vérification des originaux, puis retrait de la copie", doomed.Sum(f => f.Size) * 2);
+        foreach (var batch in Batches(doomed))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            journal.Write(new(MoveEvent.CopyDeleteIntent) { Indexes = [.. batch.Select(f => f.Index)] });
+            foreach (var file in batch)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                progress.Item(file.RelativePath);
+                var outcome = PairedDeletion.Delete(
+                    files,
+                    guard.CheckMoveDestination,
+                    victim: At(State.DestinationPath, file),
+                    twin: At(originals, file),
+                    expected: null,
+                    progress.Add,
+                    cancellationToken);
+                Record(outcome, file, MoveEvent.CopyDeleteDone, MoveEvent.CopyKept);
+            }
+        }
+
+        RemoveDirectories(
+            State.DestinationPath, MoveEvent.CopyDirectoriesDeleteIntent, guard.CheckMoveDestination, "Conservé avec la copie.");
+    }
+
+    private void RemovePartialCopies(CancellationToken cancellationToken)
+    {
+        if (files.Find(State.PayloadPath) is null)
+        {
+            return;
+        }
+
+        progress.Step("Retrait de la copie incomplète");
+        foreach (var batch in Batches([.. State.Files.Where(f => f.Status != JobFileStatus.CopyDeleted)]))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            journal.Write(new(MoveEvent.CopyDeleteIntent) { Indexes = [.. batch.Select(f => f.Index)] });
+            foreach (var file in batch)
+            {
+                DeletionOutcome outcome;
+                try
+                {
+                    outcome = DiscardPartial(file, At(State.PayloadPath, file))
+                        ? new(DeletionResult.Deleted)
+                        : DeletionOutcome.Kept("L'original n'existe plus : cet exemplaire est peut-être le dernier.");
+                }
+                catch (MoveIOException e)
+                {
+                    outcome = DeletionOutcome.Kept(e.Message);
+                }
+
+                Record(outcome, file, MoveEvent.CopyDeleteDone, MoveEvent.CopyKept);
+            }
+        }
+
+        RemoveDirectories(
+            State.PayloadPath, MoveEvent.CopyDirectoriesDeleteIntent, guard.CheckMoveDestination, "Conservé dans la copie incomplète.");
+    }
+
+    private void Record(DeletionOutcome outcome, JobFile file, MoveEvent done, MoveEvent kept)
+    {
+        if (outcome.Result != DeletionResult.Kept)
+        {
+            journal.Write(new(done) { Index = file.Index });
+            return;
+        }
+
+        // Un disque débranché rend chaque jumeau « absent » : ce n'est pas un constat sur les fichiers, il faut s'arrêter.
+        RequireVolumes();
+        journal.Write(new(kept) { Index = file.Index, Issue = new(file.RelativePath, outcome.Reason ?? "Conservé.") });
+    }
+
+    /// <summary>Retire les dossiers du manifeste devenus vides, puis liste tout ce qui reste sans y toucher.</summary>
+    private void RemoveDirectories(string root, MoveEvent intent, Func<string, GuardVerdict> check, string leftReason)
+    {
+        if (!Plan.IsDirectory || files.Find(root) is not { IsPlainDirectory: true })
+        {
+            return;
+        }
+
+        journal.Write(new(intent));
+        for (var i = State.Directories.Count; i >= 0; i--)
+        {
+            var path = i == State.Directories.Count ? null : At(root, State.Directories[i]);
+            if (path is not null)
+            {
+                TryDeleteDirectory(path, check);
+            }
+        }
+
+        TryDeleteDirectory(root, check);
+        if (files.Find(root) is not { IsPlainDirectory: true })
+        {
+            return;
+        }
+
+        try
+        {
+            var left = MoveTree.Scan(files, root, null, CancellationToken.None);
+            var explained = State.Files.Where(f => f.KeptReason is not null).Select(f => f.RelativePath)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var item in left.Files.Select(f => f.RelativePath).Where(f => !explained.Contains(f)))
+            {
+                Note(At(root, item), leftReason + " Ce fichier ne faisait pas partie du déplacement.");
+            }
+
+            foreach (var item in left.Links)
+            {
+                Note(At(root, item), leftReason + " Les liens ne sont pas déplacés.");
+            }
+
+            foreach (var item in left.Obstacles)
+            {
+                Note(At(root, item.Item), leftReason);
+            }
+
+            if (left.Files.Count + left.Links.Count + left.Obstacles.Count == 0)
+            {
+                Note(root, "Des dossiers vides n'ont pas pu être retirés.");
+            }
+        }
+        catch (MoveIOException e)
+        {
+            Note(root, "Ce qui reste dans ce dossier n'a pas pu être listé : " + e.Message);
+        }
+    }
+
+    private void TryDeleteDirectory(string path, Func<string, GuardVerdict> check)
+    {
+        try
+        {
+            DeleteDirectory(path, check);
+        }
+        catch (MoveIOException e)
+        {
+            // Dossier ouvert dans une fenêtre, par exemple : vide ou non, il ne contient plus rien qui soit à nous.
+            Note(path, "Ce dossier n'a pas pu être retiré : " + e.Message);
+        }
+    }
+}

@@ -174,6 +174,18 @@ public sealed record MoveJob
 
     public bool CanRollBack { get; init; }
 
+    /// <summary>
+    /// Emplacement réel de la copie. Peut différer de <see cref="MovePlan.DestinationPath"/> si ce nom a été pris
+    /// par un autre élément pendant la copie (« nom (2) »).
+    /// </summary>
+    public string? CurrentDestinationPath { get; init; }
+
+    /// <summary>
+    /// Raison pour laquelle l'application ne peut plus agir sur ce déplacement (journal abîmé), sinon <c>null</c>.
+    /// Rien n'est alors supprimé ni repris ; si même le plan est illisible, ses chemins valent « inconnu ».
+    /// </summary>
+    public string? Problem { get; init; }
+
     /// <summary>Fichiers conservés volontairement (modifiés depuis la copie, etc.).</summary>
     public IReadOnlyList<ActionIssue> KeptFiles { get; init; } = [];
 }

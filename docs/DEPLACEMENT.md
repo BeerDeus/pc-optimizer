@@ -1,0 +1,113 @@
+# Déplacer des fichiers sans jamais perdre un octet
+
+Ce document décrit ce que fait vraiment le code de `src/PcOptimizer.Core/Moving` (moteur) et `src/PcOptimizer.Windows/Moving` (Windows).
+
+## Invariant
+
+> À tout instant, y compris après une coupure de courant à n'importe quelle instruction, chaque fichier original existe intact à au moins un endroit connu du journal.
+
+Trois règles le garantissent :
+
+1. **Suppression par paire** (`PairedDeletion`) : un fichier n'est supprimé que si son jumeau, à l'autre emplacement, vient d'être relu sur le disque et contient les mêmes octets. Les deux fichiers restent ouverts pendant toute l'opération.
+2. **Jamais d'écrasement** : chaque création et chaque renommage échoue si le nom existe. On prend alors « nom (2) ».
+3. **Inconnu = intouchable** : un fichier absent du manifeste n'est jamais supprimé. Un dossier n'est supprimé que s'il est vide, et c'est Windows qui le garantit.
+
+Seule exception à la règle 1 : un exemplaire resté dans le dossier de copie temporaire du déplacement peut être incomplet, donc différent. Il est retiré par `MoveEngine.DiscardPartial`, **seulement si l'original est toujours en place**. Si l'original a disparu, cet exemplaire est gardé et signalé.
+
+## Emplacements
+
+| Nom | Exemple | Rôle |
+|---|---|---|
+| Source | `C:\Données\Projets` | Original |
+| Copie temporaire | `D:\Perso\Projets.pcopt-<id>.partiel\contenu` | Copie en cours, avec un fichier marqueur à côté |
+| Destination | `D:\Perso\Projets` ou `Projets (2)` | Copie vérifiée |
+| Original mis de côté | `C:\Données\Projets.pcopt-original-<id>` | Original, quand un lien prend sa place |
+| Journal | `%LOCALAPPDATA%\PCOptimizer\journal\<id>.jsonl` | Tout ce qui permet de reprendre |
+
+## États
+
+```
+Planned → Copying → Verified → Promoted → AwaitingConfirmation → DeletingOriginals → Completed
+    └────────┴─────────┴──────────┴──────────────┴──→ RollingBack → RolledBack
+```
+
+| État | Où sont les originaux | Reprendre | Revenir |
+|---|---|---|---|
+| Planned, Copying, Verified | Source | Oui | Oui |
+| Promoted | Source ou mis de côté | Oui | Oui |
+| AwaitingConfirmation | Source ou mis de côté, aussi longtemps que voulu | Sans objet | Oui |
+| DeletingOriginals | Chacun a une copie vérifiée | Oui | **Non** |
+| RollingBack | Source | Oui | Oui (c'est la même action) |
+
+**Pourquoi pas de retour pendant `DeletingOriginals`** : il faudrait recopier vers la source les originaux déjà supprimés, sur un disque souvent presque plein, avec tous les risques d'une nouvelle copie. Or chaque original supprimé a déjà un jumeau relu à la destination : continuer est toujours plus sûr. Pour ramener les fichiers, on fait un nouveau déplacement dans l'autre sens. Le récapitulatif le dit avant de commencer.
+
+## Séquence
+
+Chaque effet est précédé d'une **intention** écrite et vidée sur le disque, puis suivi d'un **fait**. Si le journal ne peut pas être écrit, l'effet n'a pas lieu.
+
+1. **Plan** : la première ligne du journal contient le manifeste complet.
+2. **Dossier temporaire** : création stricte, puis marqueur portant l'identifiant du déplacement.
+3. **Copie**, fichier par fichier :
+   - l'original est ouvert en interdisant toute modification ;
+   - copie du contenu, des flux alternatifs, des dates, des attributs et des droits explicites, puis écriture physique ;
+   - empreinte SHA-256 de l'original, puis **relecture de la copie sur le disque**, sans passer par la mémoire de Windows ;
+   - si les empreintes diffèrent, ou si l'original a changé entre-temps, la copie est refaite (3 essais), sinon arrêt propre.
+4. **Complément** : la source est relue en entier. Un fichier nouveau ou modifié est copié (3 tours). Un fichier supprimé par l'utilisateur reste dans la copie et est signalé.
+5. **Nom final** : un seul renommage atomique, sans écrasement.
+6. **Bascule**, après une dernière comparaison de la source :
+   - dossier Windows : l'ancien emplacement est journalisé, le nouveau est enregistré, puis relu ;
+   - avec lien : l'original est mis de côté, puis une junction prend sa place. Si elle échoue, l'original reprend sa place aussitôt ;
+   - sinon : rien, l'original reste où il est.
+7. **Attente** : les deux exemplaires existent. L'utilisateur vérifie.
+8. **Confirmation** : suppression par paire de chaque original, avec un contrôle de plus : il doit toujours avoir l'empreinte du manifeste.
+
+Le **retour** applique la même suppression par paire dans l'autre sens. Il remet d'abord l'ancien emplacement en service, puis retire les copies. Une copie modifiée ou créée depuis est gardée et listée.
+
+Une **annulation pendant la copie** enchaîne tout de suite sur le retour. Une fois la copie nommée, la bascule va à son terme : elle est brève et réversible.
+
+Un **échec** (disque plein, fichier ouvert, disque débranché) s'arrête sans rien défaire : l'utilisateur choisit entre Reprendre et Annuler.
+
+## Pourquoi une coupure ne perd rien
+
+| Coupure pendant | Ce qui existe | Au redémarrage |
+|---|---|---|
+| L'écriture du journal | Tout, l'effet n'a pas commencé | Dernière ligne incomplète retirée |
+| Une copie | L'original, un fragment dans le dossier temporaire | Fragment retiré, copie refaite |
+| Le renommage final | L'original, la copie sous l'un des deux noms | Si `contenu` existe, le renommage n'a pas eu lieu |
+| Le changement d'emplacement Windows | L'original et la copie | L'emplacement actuel est relu |
+| La pose du lien | L'original mis de côté et la copie | Dossier vide ou absent : lien refait |
+| La suppression d'un original | La copie, relue à l'instant | Original absent = déjà fait |
+| Le retrait d'une copie | L'original, relu à l'instant | Copie absente = déjà fait |
+
+À la reprise, le journal dit ce qui était **prévu** et le disque dit ce qui est **fait**. Une copie « faite » est relue avant d'être crue. Si le disque cible a perdu un renommage pourtant journalisé, il est refait.
+
+La question « la copie avait-elle déjà son nom final ? » est tranchée une seule fois, au début du retour, et journalisée. Sinon, un fichier étranger portant ce nom pourrait être pris pour notre copie.
+
+## Journal
+
+- Une ligne = JSON, tabulation, SHA-256. La somme couvre la ligne **et la somme précédente** : modifier, retirer ou déplacer une ligne se voit.
+- Dernière ligne illisible : ignorée. Toute autre ligne illisible : le déplacement est figé, signalé (`MoveJob.Problem`), et plus rien n'est touché.
+- Un fichier de verrou par déplacement empêche deux instances d'y travailler. Un verrou commun empêche d'en ouvrir deux sur le même emplacement.
+- L'intention de copie ou de suppression couvre un lot (64 fichiers ou 256 Mo). Le « fait » reste individuel.
+
+## Refus à la simulation
+
+Source ou cible en liste noire, OneDrive, fichiers en ligne, chiffrés ou spéciaux, dossiers Windows imbriqués, jeux Steam ou Epic, réseau, format autre que NTFS ou ReFS, disque en panne, place insuffisante (1 Go ou 5 % de marge), fichier ouvert ou refusé, nom non pris en charge, déplacement déjà ouvert au même endroit.
+
+**Disque amovible** : interdit pour un dossier Windows, car une session sans Bureau ni Documents est dégradée et les programmes enregistrent ailleurs sans prévenir. Autorisé avec un avertissement fort pour un élément choisi.
+
+**Liens dans la source** : laissés en place et signalés. L'option « laisser un lien » est alors refusée.
+
+## Limites connues
+
+- Le propriétaire et les règles d'audit d'un fichier ne sont pas reportés : il faudrait des droits administrateur. Les droits hérités viennent du nouveau dossier parent.
+- Les fichiers creux ou compressés occupent leur taille complète à l'arrivée. Les liens physiques deviennent des fichiers séparés.
+- Un dossier qui porte lui-même un flux alternatif n'est pas supprimé : ce flux n'est pas copié.
+- Si le disque de destination est perdu pendant `DeletingOriginals`, les originaux restants sont intacts, mais le déplacement reste ouvert jusqu'au retour du disque.
+- L'invariant suppose un disque qui respecte les demandes d'écriture physique. La relecture avant chaque suppression limite ce risque sans l'annuler.
+
+## Tests
+
+- `Core/Moving/MoveCrashTests` : coupure avant, pendant et après **chaque** écriture d'un déplacement complet et d'un retour, puis reprise ou retour, puis seconde coupure à chaque écriture de la récupération (toutes sous Linux, une sur onze sous Windows). Un vérificateur indépendant du moteur contrôle l'invariant.
+- `Core/Moving/MoveFaultTests` : disque plein, verrou, corruption, annulation, débranchement à chaque écriture, changements faits par l'utilisateur.
+- `Windows/Moving` : vrai système de fichiers dans un dossier temporaire, coupures comprises. L'emplacement des vrais dossiers Windows n'est jamais changé.
