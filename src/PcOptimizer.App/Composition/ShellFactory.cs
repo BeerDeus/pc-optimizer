@@ -37,6 +37,8 @@ public static class ShellFactory
                 log,
                 services.Locations.Get());
         });
+        shell.Register(ScreenId.Cleanup, () => new CleanupViewModel(
+            services.Cleanup, services.Hibernation, services.Storage, shell, settings, operations, log));
         shell.Register(ScreenId.Settings, () => new SettingsViewModel(settings, features, services.LocationOpener, log));
         shell.Navigate(ScreenId.Home);
         return shell;

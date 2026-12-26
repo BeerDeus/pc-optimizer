@@ -61,14 +61,14 @@ public sealed partial class ShellViewModel : ObservableObject, INavigationServic
         }
     }
 
-    public async Task<ExecutionReport?> ShowRecapAsync(RecapRequest request)
+    public async Task<ExecutionReport?> ShowRecapAsync(RecapRequest request, Action? started = null)
     {
         if (HasDialog)
         {
             throw new InvalidOperationException("Un récapitulatif est déjà ouvert.");
         }
 
-        var dialog = new RecapViewModel(request, _log);
+        var dialog = new RecapViewModel(request, _log, started);
         Dialog = dialog;
         try
         {

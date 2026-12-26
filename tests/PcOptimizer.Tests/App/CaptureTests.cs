@@ -55,6 +55,11 @@ public class CaptureTests
         ["64-espace-anciens"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.DiskSpace), AnalyzeAsync, SelectTab(2)), AllScreens: true),
         ["65-espace-doublons"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.DiskSpace), AnalyzeAsync, FindDuplicatesAsync, SelectTab(3)), AllScreens: true),
         ["66-espace-fenetre-minimale"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.DiskSpace), AnalyzeAsync, SelectLargestTileAsync), 880, 600, 2, AllScreens: true),
+        ["70-nettoyage-vide"] = new(FakePcs.SlowAndFull, Show(ScreenId.Cleanup)),
+        ["71-nettoyage-en-cours"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.Cleanup), StartAnalysisAsync), Pending: true),
+        ["72-nettoyage-selection"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.Cleanup), AnalyzeAsync), AllScreens: true),
+        ["73-nettoyage-mesure-administrateur"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.Cleanup), AnalyzeAsync, MeasureAsync, ExpandAllAsync), AllScreens: true),
+        ["74-nettoyage-fenetre-minimale"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.Cleanup), AnalyzeAsync), 880, 600, 2, AllScreens: true),
         ["30-recapitulatif-reversible"] = new(FakePcs.Healthy, c => OpenRecapAsync(c, Recaps.Reversible)),
         ["31-recapitulatif-irreversible"] = new(FakePcs.Healthy, c => OpenRecapAsync(c, Recaps.Irreversible)),
         ["32-recapitulatif-bloque"] = new(FakePcs.FailingDisk, c => OpenRecapAsync(c, Recaps.Blocked)),
@@ -130,6 +135,7 @@ public class CaptureTests
         var services = new FakeServices(scene.Pc)
         {
             CollectGate = scene.Pending ? new TaskCompletionSource() : null,
+            Cleanup = { Gate = scene.Pending ? new TaskCompletionSource() : null },
             ScanGate = scene.Pending ? new TaskCompletionSource() : null,
             Initial = new AppSettings { ReduceMotion = true, Theme = theme == EffectiveTheme.Dark ? AppTheme.Dark : AppTheme.Light },
         };
@@ -220,6 +226,14 @@ public class CaptureTests
     {
         context.Shell.CurrentScreen!.PrimaryAction!.Command.Execute(null);
         await WaitUntilAsync(() => context.Shell.Operation.PercentText is not null);
+    }
+
+    private static async Task MeasureAsync(Context context)
+    {
+        var screen = (CleanupViewModel)context.Shell.CurrentScreen!;
+        await screen.MeasureCommand.ExecuteAsync(null);
+        screen.SelectRecommendedCommand.Execute(null);
+        await WpfHost.IdleAsync();
     }
 
     private static Task SelectLargestTileAsync(Context context)
@@ -369,6 +383,7 @@ public class CaptureTests
         public void Dispose()
         {
             services.CollectGate?.TrySetResult();
+            services.Cleanup.Gate?.TrySetResult();
             services.ScanGate?.TrySetResult();
             Release.TrySetResult();
             theme.Dispose();

@@ -21,6 +21,8 @@ internal sealed class FakeServices : ILocalLog, ISettingsStore, IHistoryStore, I
 
     public FakePc Pc { get; set; }
 
+    public FakeCleanup Cleanup { get; } = new();
+
     public List<string> Errors { get; } = [];
 
     public List<string> Opened { get; } = [];
@@ -86,6 +88,8 @@ internal sealed class FakeServices : ILocalLog, ISettingsStore, IHistoryStore, I
         Appearance = this,
         DiskScanner = this,
         DuplicateFinder = this,
+        Cleanup = Cleanup,
+        Hibernation = Cleanup,
         Locations = this,
         ShellOpener = this,
         LocationOpener = this,

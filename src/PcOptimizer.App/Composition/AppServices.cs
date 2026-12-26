@@ -1,4 +1,5 @@
 using PcOptimizer.App.Services;
+using PcOptimizer.Core.Cleaning;
 using PcOptimizer.Core.Common;
 using PcOptimizer.Core.Desktop;
 using PcOptimizer.Core.Diagnostics;
@@ -38,6 +39,10 @@ public sealed partial class AppServices
     public required IDiskScanner DiskScanner { get; init; }
 
     public required IDuplicateFinder DuplicateFinder { get; init; }
+
+    public required ICleanupService Cleanup { get; init; }
+
+    public required IHibernationService Hibernation { get; init; }
 
     /// <summary>Emplacements lus une fois : disque de Windows, dossiers à signaler comme système.</summary>
     public required ISystemLocationsProvider Locations { get; init; }
