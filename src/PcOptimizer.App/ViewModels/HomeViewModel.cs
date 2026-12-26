@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.Input;
 using PcOptimizer.App.Services;
 using PcOptimizer.App.Shell;
 using PcOptimizer.Core.Diagnostics;
+using PcOptimizer.Core.Elevation;
 using PcOptimizer.Core.Logging;
 
 namespace PcOptimizer.App.ViewModels;
@@ -37,8 +38,10 @@ public sealed partial class HomeViewModel : ScreenViewModel
         IPriorityActionProvider priorities,
         DiagnosticSession session,
         INavigationService navigation,
+        IElevatedClient elevated,
         ILocalLog log)
     {
+        IsElevated = elevated.IsElevated;
         _storage = storage;
         _priorities = priorities;
         _session = session;
@@ -62,6 +65,9 @@ public sealed partial class HomeViewModel : ScreenViewModel
     public override string Title => "Accueil";
 
     public override string Description => "L'essentiel sur votre PC. Rien n'est modifié sans votre accord.";
+
+    /// <summary>L'application a été lancée en administrateur, ce dont elle n'a pas besoin.</summary>
+    public bool IsElevated { get; }
 
     [ObservableProperty]
     public partial string Headline { get; private set; } = "Lecture des disques…";

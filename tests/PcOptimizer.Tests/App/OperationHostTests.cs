@@ -25,16 +25,19 @@ public class OperationHostTests
     public async Task Affiche_un_avancement_reel_ou_dit_qu_il_est_inconnu()
     {
         var host = new OperationHost(_log);
+        var start = new TaskCompletionSource();
         var next = new TaskCompletionSource();
         var end = new TaskCompletionSource();
         var run = host.RunAsync("A", async (progress, _) =>
         {
+            await start.Task;
             progress.Report(new OperationProgress(0.5, "Lecture"));
             await next.Task;
             progress.Report(new OperationProgress(null, "Attente de Windows"));
             await end.Task;
         });
         Assert.True(host.IsIndeterminate);
+        start.SetResult();
         await Wait.UntilAsync(() => host.Message == "Lecture");
         Assert.False(host.IsIndeterminate);
         Assert.Equal("50\u00A0%", host.PercentText);

@@ -75,6 +75,12 @@
             </ItemsControl>
           </Border>
         </StackPanel>
+
+        <DockPanel Margin="0,24,0,0" Visibility="{Binding IsElevated, Converter={StaticResource VisibleWhen}}">
+          <c:Icon Kind="Shield" Size="18" Margin="0,0,10,0" VerticalAlignment="Top" Foreground="{DynamicResource Brush.TextSecondary}" />
+          <TextBlock Style="{StaticResource Text.Caption}" MaxWidth="680" HorizontalAlignment="Left"
+                     Text="PC Optimizer est ouvert en administrateur. Ce n'est pas nécessaire : lancé normalement, il demande l'accord de Windows seulement quand une action l'exige." />
+        </DockPanel>
       </StackPanel>
     </Grid>
   </ScrollViewer>

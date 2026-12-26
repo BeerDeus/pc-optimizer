@@ -34,6 +34,15 @@ public class HomeViewModelTests
         Assert.Null(home.DiskAlert.DismissCommand);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Signale_un_lancement_en_administrateur_inutile(bool elevated)
+    {
+        _services.IsElevated = elevated;
+        Assert.Equal(elevated, Create().IsElevated);
+    }
+
     [Fact]
     public async Task Disques_illisibles_l_ecran_l_explique_et_l_analyse_reste_possible()
     {
@@ -126,6 +135,7 @@ public class HomeViewModelTests
         _services,
         new DiagnosticSession(_services, _services, _services, operations ?? new OperationHost(_services)),
         _navigation,
+        _services,
         _services);
 }
 

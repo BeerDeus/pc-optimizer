@@ -31,7 +31,7 @@ public class CaptureTests
     {
         ["01-accueil-avant-analyse"] = new(FakePcs.SlowAndFull),
         ["02-accueil-apres-analyse"] = new(FakePcs.SlowAndFull, AnalyzeAsync, AllScreens: true),
-        ["03-accueil-pc-sain"] = new(FakePcs.Healthy, AnalyzeAsync),
+        ["03-accueil-pc-sain"] = new(FakePcs.Healthy, AnalyzeAsync, Setup: s => s.IsElevated = true),
         ["04-accueil-disque-en-panne"] = new(FakePcs.FailingDisk),
         ["05-accueil-analyse-en-cours"] = new(FakePcs.SlowAndFull, StartAnalysisAsync, Pending: true),
         ["06-accueil-disques-illisibles"] = new(FakePcs.Healthy, Setup: s => s.StorageError = new IOException("Lecture impossible")),
