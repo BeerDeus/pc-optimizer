@@ -45,15 +45,11 @@ runs:
           throw "Un seul fichier PCOptimizer.exe attendu, trouvé : $($fichiers.Name -join ', ')"
         }
         $exe = $fichiers[0]
-        # Démarrage réel : l'application doit rester ouverte, sans droits demandés ni plantage.
-        $p = Start-Process $exe.FullName -PassThru
-        Start-Sleep -Seconds 20
-        if ($p.HasExited) { throw "L'application s'est fermée au démarrage (code $($p.ExitCode))." }
-        $p.Refresh()
-        Write-Host "Fenêtre : '$($p.MainWindowTitle)'"
-        if ($p.MainWindowTitle -notlike 'PC Optimizer*') { throw "La fenêtre principale ne s'est pas affichée." }
-        Stop-Process -Id $p.Id -Force
         $hash = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
         # Fin de ligne Unix, exigée par « sha256sum --check ».
         "$hash  PCOptimizer.exe`n" | Set-Content publish/PCOptimizer.exe.sha256 -Encoding ascii -NoNewline
         Write-Host ("{0:N1} Mo, SHA-256 {1}" -f ($exe.Length / 1MB), $hash)
+
+    - name: Essai réel du .exe (lecture seule)
+      shell: pwsh
+      run: ./outils/essai-exe.ps1 -Exe (Resolve-Path publish/PCOptimizer.exe) -Captures (Join-Path $env:GITHUB_WORKSPACE 'captures')
