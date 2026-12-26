@@ -1,0 +1,21 @@
+<Project>
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <AnalysisLevel>latest</AnalysisLevel>
+    <Deterministic>true</Deterministic>
+    <DebugType>embedded</DebugType>
+    <!-- Permet de compiler WPF depuis Linux/macOS (sans pouvoir l'exécuter). -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <NeutralLanguage>fr-FR</NeutralLanguage>
+    <SatelliteResourceLanguages>fr</SatelliteResourceLanguages>
+    <Version>0.9.0</Version>
+    <Product>PC Optimizer</Product>
+    <Copyright>PC Optimizer</Copyright>
+    <!-- L'outil est 100 % local : la télémétrie du SDK n'est jamais embarquée, et aucune adresse n'est incluse. -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+</Project>

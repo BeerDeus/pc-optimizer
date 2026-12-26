@@ -1,0 +1,128 @@
+<UserControl x:Class="PcOptimizer.App.Views.SettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="clr-namespace:PcOptimizer.App.Controls"
+             Focusable="False">
+  <UserControl.Resources>
+    <!-- Un réglage par ligne : ce que c'est à gauche, le contrôle à droite. -->
+    <Style x:Key="Setting.Row" TargetType="Border" BasedOn="{StaticResource RowSeparator}">
+      <Setter Property="Padding" Value="0,16" />
+    </Style>
+    <Style x:Key="Setting.Text" TargetType="StackPanel">
+      <Setter Property="MaxWidth" Value="560" />
+      <Setter Property="HorizontalAlignment" Value="Left" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+  </UserControl.Resources>
+  <ScrollViewer Style="{StaticResource ScrollViewer.Page}">
+    <Grid Margin="32,4,32,40">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" MaxWidth="1080" />
+      </Grid.ColumnDefinitions>
+      <StackPanel>
+
+        <TextBlock Style="{StaticResource Text.Subtitle}" Margin="0,0,0,12" Text="Apparence" />
+        <Border Style="{StaticResource Card}" Padding="24,0">
+          <StackPanel>
+            <Border Style="{StaticResource Setting.Row}" BorderThickness="0">
+              <DockPanel>
+                <WrapPanel DockPanel.Dock="Right" Margin="24,0,0,0" VerticalAlignment="Center" AutomationProperties.Name="Thème"
+                           KeyboardNavigation.DirectionalNavigation="Cycle" KeyboardNavigation.TabNavigation="Once">
+                  <RadioButton GroupName="Theme" Content="Comme Windows" IsChecked="{Binding IsSystemTheme}" />
+                  <RadioButton GroupName="Theme" Margin="24,0,0,0" Content="Clair" IsChecked="{Binding IsLightTheme}" />
+                  <RadioButton GroupName="Theme" Margin="24,0,0,0" Content="Sombre" IsChecked="{Binding IsDarkTheme}" />
+                </WrapPanel>
+                <StackPanel Style="{StaticResource Setting.Text}">
+                  <TextBlock Style="{StaticResource Text.BodyStrong}" Text="Thème" />
+                </StackPanel>
+              </DockPanel>
+            </Border>
+            <Border Style="{StaticResource Setting.Row}">
+              <DockPanel>
+                <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" Margin="24,0,0,0" VerticalAlignment="Center" IsChecked="{Binding ReduceMotion}"
+                          AutomationProperties.Name="Réduire les animations" />
+                <StackPanel Style="{StaticResource Setting.Text}">
+                  <TextBlock Style="{StaticResource Text.BodyStrong}" Text="Réduire les animations" />
+                  <TextBlock Style="{StaticResource Text.Caption}" Text="Si Windows les réduit déjà, l'application fait de même." />
+                </StackPanel>
+              </DockPanel>
+            </Border>
+          </StackPanel>
+        </Border>
+
+        <StackPanel Visibility="{Binding ShowsDiskSpaceSettings, Converter={StaticResource VisibleWhen}}">
+          <TextBlock Style="{StaticResource Text.Subtitle}" Margin="0,32,0,12" Text="Espace disque" />
+          <Border Style="{StaticResource Card}" Padding="24,0">
+            <StackPanel>
+              <Border Style="{StaticResource Setting.Row}" BorderThickness="0">
+                <DockPanel>
+                  <ComboBox DockPanel.Dock="Right" Margin="24,0,0,0" VerticalAlignment="Center" ItemsSource="{Binding OldFileChoices}" SelectedItem="{Binding OldFile}"
+                            AutomationProperties.Name="Durée à partir de laquelle un fichier est ancien" />
+                  <StackPanel Style="{StaticResource Setting.Text}">
+                    <TextBlock Style="{StaticResource Text.BodyStrong}" Text="Fichier ancien" />
+                    <TextBlock Style="{StaticResource Text.Caption}" Text="Un fichier est « ancien » s'il n'a pas été modifié depuis cette durée." />
+                  </StackPanel>
+                </DockPanel>
+              </Border>
+              <Border Style="{StaticResource Setting.Row}">
+                <DockPanel>
+                  <ComboBox DockPanel.Dock="Right" Margin="24,0,0,0" VerticalAlignment="Center" ItemsSource="{Binding LargeFileChoices}" SelectedItem="{Binding LargeFile}"
+                            AutomationProperties.Name="Taille à partir de laquelle un fichier est gros" />
+                  <StackPanel Style="{StaticResource Setting.Text}">
+                    <TextBlock Style="{StaticResource Text.BodyStrong}" Text="Gros fichier" />
+                    <TextBlock Style="{StaticResource Text.Caption}" Text="Taille à partir de laquelle un fichier apparaît dans la liste." />
+                  </StackPanel>
+                </DockPanel>
+              </Border>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+
+        <StackPanel Visibility="{Binding ShowsRestorePointSetting, Converter={StaticResource VisibleWhen}}">
+          <TextBlock Style="{StaticResource Text.Subtitle}" Margin="0,32,0,12" Text="Sécurité" />
+          <Border Style="{StaticResource Card}" Padding="24,0">
+            <Border Style="{StaticResource Setting.Row}" BorderThickness="0">
+              <DockPanel>
+                <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" Margin="24,0,0,0" VerticalAlignment="Center" IsChecked="{Binding RestorePointByDefault}"
+                          AutomationProperties.Name="Point de restauration coché d'avance" />
+                <StackPanel Style="{StaticResource Setting.Text}">
+                  <TextBlock Style="{StaticResource Text.BodyStrong}" Text="Point de restauration coché d'avance" />
+                  <TextBlock Style="{StaticResource Text.Caption}" Text="Avant une action sur Windows. Il protège Windows, pas vos fichiers personnels." />
+                </StackPanel>
+              </DockPanel>
+            </Border>
+          </Border>
+        </StackPanel>
+
+        <TextBlock Style="{StaticResource Text.Subtitle}" Margin="0,32,0,12" Text="Journal" />
+        <Border Style="{StaticResource Card}" Padding="24,16">
+          <StackPanel>
+            <DockPanel>
+              <Button DockPanel.Dock="Right" c:Ui.Icon="Folder" Margin="24,0,0,0" VerticalAlignment="Center" Content="Ouvrir le dossier" Command="{Binding OpenLogsCommand}" />
+              <StackPanel Style="{StaticResource Setting.Text}">
+                <TextBlock Style="{StaticResource Text.BodyStrong}" Text="Dossier du journal" />
+                <TextBlock Style="{StaticResource Text.Caption}" Text="Les erreurs y sont notées, sans nom de fichier. Il ne quitte jamais ce PC." />
+              </StackPanel>
+            </DockPanel>
+            <TextBox Style="{StaticResource TextBox.Selectable}" Margin="0,12,0,4" Text="{Binding LogDirectory, Mode=OneWay}" AutomationProperties.Name="Emplacement du journal" />
+          </StackPanel>
+        </Border>
+
+        <TextBlock Style="{StaticResource Text.Subtitle}" Margin="0,32,0,12" Text="À propos" />
+        <Border Style="{StaticResource Card}" Padding="24,20">
+          <DockPanel>
+            <c:Logo Width="44" Height="44" Margin="0,0,20,0" VerticalAlignment="Top" Brush="{DynamicResource Brush.Accent}" />
+            <StackPanel MaxWidth="680" HorizontalAlignment="Left">
+              <TextBlock Style="{StaticResource Text.BodyStrong}" Text="PC Optimizer" />
+              <TextBlock Style="{StaticResource Text.Caption}" Text="{Binding VersionText}" />
+              <TextBlock Style="{StaticResource Text.Body}" Margin="0,10,0,0"
+                         Text="100 % local : l'application ne se connecte jamais à Internet et n'envoie rien. Elle ne contient ni publicité ni mesure d'audience." />
+              <TextBlock Style="{StaticResource Text.Body}" Margin="0,8,0,0"
+                         Text="Pour vérifier que votre exemplaire est authentique, comparez son empreinte SHA-256 à celle publiée avec la version que vous avez téléchargée." />
+            </StackPanel>
+          </DockPanel>
+        </Border>
+      </StackPanel>
+    </Grid>
+  </ScrollViewer>
+</UserControl>

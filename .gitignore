@@ -1,0 +1,10 @@
+bin/
+obj/
+artifacts/
+publish/
+TestResults/
+captures/
+.vs/
+.idea/
+*.user
+.claude/worktrees/

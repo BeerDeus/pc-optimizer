@@ -1,0 +1,82 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  # Construit sans aucun droit d'écriture : ni les tests, ni les paquets NuGet ne peuvent publier.
+  construire:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/construire
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: PCOptimizer
+          path: publish/
+          if-no-files-found: error
+
+  publier:
+    needs: construire
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: PCOptimizer
+          path: publish
+
+      # Prouve que ce .exe a été construit par ce dépôt, à partir de ce commit.
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with:
+          subject-path: publish/PCOptimizer.exe
+
+      - name: Création de la Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)
+          if [ "v$version" != "$TAG" ]; then
+            echo "Le tag $TAG ne correspond pas à la version $version du projet." >&2
+            exit 1
+          fi
+          cd publish
+          sha256sum --check PCOptimizer.exe.sha256
+          hash=$(cut -d' ' -f1 PCOptimizer.exe.sha256)
+          cat > notes.md <<NOTES
+          Téléchargez **PCOptimizer.exe** et lancez-le : rien à installer. Windows 10 ou 11, 64 bits.
+
+          **SHA-256** : \`$hash\`
+
+          Pour vérifier le fichier dans PowerShell : \`Get-FileHash .\PCOptimizer.exe\`
+          Pour vérifier son origine avec GitHub CLI : \`gh attestation verify PCOptimizer.exe --repo $GITHUB_REPOSITORY\`
+
+          L'exécutable n'est pas signé : Windows SmartScreen peut afficher « Windows a protégé votre ordinateur ».
+          Vérifiez d'abord l'empreinte, puis choisissez « Informations complémentaires » et « Exécuter quand même ».
+          NOTES
+          options=()
+          # 0.x et suffixes (-beta…) : pré-version.
+          case "$TAG" in v0.*|*-*) options+=(--prerelease) ;; esac
+          # Tag créé depuis la page « Releases » : la Release existe déjà, on la complète.
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "PC Optimizer $TAG" --notes-file notes.md "${options[@]}"
+            gh release upload "$TAG" PCOptimizer.exe PCOptimizer.exe.sha256 --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" PCOptimizer.exe PCOptimizer.exe.sha256 \
+              --repo "$GITHUB_REPOSITORY" --title "PC Optimizer $TAG" --notes-file notes.md "${options[@]}"
+          fi

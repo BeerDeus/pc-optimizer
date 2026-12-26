@@ -1,0 +1,37 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Thème sombre. Mêmes clés que Light.xaml, vérifié par un test. -->
+  <SolidColorBrush x:Key="Brush.Background" Color="#121917" />
+  <SolidColorBrush x:Key="Brush.Surface" Color="#1B2422" />
+  <SolidColorBrush x:Key="Brush.Raised" Color="#26312E" />
+  <SolidColorBrush x:Key="Brush.Border" Color="#2F3C38" />
+  <SolidColorBrush x:Key="Brush.ControlBorder" Color="#71807A" />
+  <SolidColorBrush x:Key="Brush.Text" Color="#EAF1EE" />
+  <SolidColorBrush x:Key="Brush.TextSecondary" Color="#A6B5AF" />
+  <SolidColorBrush x:Key="Brush.Accent" Color="#5FCBB6" />
+  <SolidColorBrush x:Key="Brush.AccentHover" Color="#7BD8C6" />
+  <SolidColorBrush x:Key="Brush.OnAccent" Color="#07231E" />
+  <SolidColorBrush x:Key="Brush.AccentSoft" Color="#1C3A34" />
+  <SolidColorBrush x:Key="Brush.RiskNone" Color="#7FD3A0" />
+  <SolidColorBrush x:Key="Brush.RiskNoneSoft" Color="#1B3626" />
+  <SolidColorBrush x:Key="Brush.RiskLow" Color="#8DBDE6" />
+  <SolidColorBrush x:Key="Brush.RiskLowSoft" Color="#1C3042" />
+  <SolidColorBrush x:Key="Brush.RiskMedium" Color="#F0BC6B" />
+  <SolidColorBrush x:Key="Brush.RiskMediumSoft" Color="#3B2D15" />
+  <SolidColorBrush x:Key="Brush.RiskHigh" Color="#F39A90" />
+  <SolidColorBrush x:Key="Brush.RiskHighSoft" Color="#42221F" />
+  <SolidColorBrush x:Key="Brush.Tree1" Color="#25504A" />
+  <SolidColorBrush x:Key="Brush.Tree2" Color="#2C475E" />
+  <SolidColorBrush x:Key="Brush.Tree3" Color="#574522" />
+  <SolidColorBrush x:Key="Brush.Tree4" Color="#5A3631" />
+  <SolidColorBrush x:Key="Brush.Tree5" Color="#414F2A" />
+  <SolidColorBrush x:Key="Brush.Tree6" Color="#463F59" />
+  <!-- Contour des bandeaux et pastilles : visible seulement en contraste élevé, où leur fond doux disparaît. -->
+  <SolidColorBrush x:Key="Brush.SoftBorder" Color="Transparent" />
+  <!-- Limite entre deux parts d'une jauge ou d'une carte, et contour de la sélection en contraste élevé. -->
+  <SolidColorBrush x:Key="Brush.Separator" Color="#1B2422" />
+  <SolidColorBrush x:Key="Brush.SelectionBorder" Color="Transparent" />
+  <!-- Contrôle inactif : en contraste élevé, seule cette couleur le distingue d'un contrôle actif. -->
+  <SolidColorBrush x:Key="Brush.DisabledText" Color="#A6B5AF" />
+  <SolidColorBrush x:Key="Brush.DisabledBorder" Color="#2F3C38" />
+</ResourceDictionary>
