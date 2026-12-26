@@ -74,7 +74,9 @@ public class WindowsMoveFileSystemTests
         var expected = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
         foreach (var mode in new[] { PinMode.Read, PinMode.ReadFromDisk, PinMode.Delete })
         {
-            var fingerprint = Fingerprint(path, mode);
+            using var pinned = _files.Open(path, mode);
+            var fingerprint = pinned.ComputeFingerprint(null, default);
+            Assert.Equal(mode == PinMode.ReadFromDisk, pinned.IsReadFromDisk);
             Assert.Equal(size, fingerprint.Size);
             Assert.Equal(expected, fingerprint.Sha256, ignoreCase: true);
         }

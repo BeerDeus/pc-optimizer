@@ -59,7 +59,7 @@ public class MoveFaultTests
         session.Files.Locked.Add(locked);
         var report = await session.Service.ExecuteAsync(simulation.Confirm(), null, default);
         Assert.Equal(ActionOutcome.Failed, report.Outcome);
-        Assert.Contains("intacts", report.Summary, StringComparison.Ordinal);
+        Assert.Contains("n'a supprimé aucun", report.Summary, StringComparison.Ordinal);
         bench.AssertOriginalsAt(bench.Source);
 
         var job = await session.OnlyJobAsync();
@@ -335,9 +335,15 @@ public class MoveFaultTests
                 Update(bench, relative, "version plus récente");
             }
         };
-        Assert.Equal(ActionOutcome.Succeeded, (await session.Service.ExecuteAsync(simulation.Confirm(), null, default)).Outcome);
+        var before = bench.Originals[relative];
+        var report = await session.Service.ExecuteAsync(simulation.Confirm(), null, default);
         Assert.True(done);
         Assert.DoesNotContain("journal CopyDiscardIntent", session.Faults.Log);
+
+        // La première copie était fidèle et complète : elle est gardée sous un autre nom, et le compte rendu le dit.
+        Assert.Equal(ActionOutcome.Partial, report.Outcome);
+        Assert.Single(report.Issues, i => i.Reason.Contains("copie précédente", StringComparison.Ordinal));
+        Assert.Contains(bench.Disk.AllFiles(), f => f.Key.StartsWith(@"D:\", StringComparison.Ordinal) && f.Value == before);
         bench.AssertAwaiting(await session.OnlyJobAsync());
     }
 
@@ -493,6 +499,11 @@ public class MoveFaultTests
         bench.Stranger(bench.Destination + @"\Sous\rapport.txt", "chiffres");
         for (var second = 1; ; second++)
         {
+            if ((await bench.Start().Service.ListOpenJobsAsync(default)).Count == 0)
+            {
+                break;
+            }
+
             var session = bench.Start(new FaultInjector { CrashAt = second, Kind = CrashKind.After });
             try
             {
@@ -696,7 +707,7 @@ public class MoveFaultTests
         var session = bench.Start();
         await session.MoveAsync(bench.Request);
         var job = await session.OnlyJobAsync();
-        bench.Disk.KnownFolders[KnownFolderId.Documents] = bench.Source;
+        bench.Disk.KnownFolders[KnownFolderId.Documents] = @"C:\Données";
         var report = await session.FinalizeAsync(job.Id);
         Assert.Equal(ActionOutcome.Failed, report.Outcome);
         bench.AssertOriginalsAt(bench.Source);

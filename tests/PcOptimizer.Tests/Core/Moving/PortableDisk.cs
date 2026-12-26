@@ -36,6 +36,42 @@ internal sealed class PortableDisk : IDisposable
         ['D'] = new() { Root = @"D:\", Serial = "D0D0-0002", FileSystem = "NTFS", FreeBytes = 500L << 30, Kind = VolumeKind.Fixed },
     };
 
+    /// <summary>Écritures annoncées faites mais encore dans le cache de chaque disque, de la plus ancienne à la plus récente.</summary>
+    private readonly Dictionary<char, List<Action>> _pending = new() { ['C'] = [], ['D'] = [] };
+
+    /// <summary>
+    /// Modèle de NTFS : créer, renommer ou supprimer n'est pas sur le disque au retour, mais le devient, dans l'ordre, dès
+    /// qu'un fichier du même volume est vidé. Rien ne relie l'ordre de deux volumes.
+    /// </summary>
+    public bool HasVolatileCache { get; init; }
+
+    /// <summary>Faux : les originaux sont sur un autre volume que le journal, dont les écritures ne les vident pas.</summary>
+    public bool JournalFlushesSource { get; init; } = true;
+
+    public void Did(string path, Action undo)
+    {
+        if (HasVolatileCache)
+        {
+            _pending[char.ToUpperInvariant(path[0])].Add(undo);
+        }
+    }
+
+    public void Flush(string path) => _pending[char.ToUpperInvariant(path[0])].Clear();
+
+    /// <param name="kept">Pour chaque disque, part des écritures en attente qui ont eu le temps d'arriver, entre 0 et 1.</param>
+    public void LosePower(Func<char, double> kept)
+    {
+        foreach (var (drive, pending) in _pending)
+        {
+            for (var i = pending.Count - 1; i >= (int)(pending.Count * kept(drive)); i--)
+            {
+                pending[i]();
+            }
+
+            pending.Clear();
+        }
+    }
+
     public string JournalDirectory => Path.Combine(_root, "journal");
 
     /// <summary>Vrai chemin sur l'hôte, noms retrouvés sans tenir compte des majuscules comme sous Windows.</summary>
@@ -142,6 +178,12 @@ internal sealed class PortableMoveFileSystem(PortableDisk disk, FaultInjector fa
     /// <summary>Comme NTFS pour un fichier à plusieurs liens physiques : la liste du dossier n'est pas à jour.</summary>
     public HashSet<string> StaleListing { get; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Tous les chemins désignent le même fichier physique.</summary>
+    public bool SameIdentity { get; set; }
+
+    /// <summary>Pilote qui refuse la lecture directe du disque.</summary>
+    public bool OnlyCache { get; set; }
+
     /// <summary>Appelé après chaque lecture complète d'un fichier, avec son chemin.</summary>
     public Action<string>? AfterFingerprint { get; set; }
 
@@ -229,6 +271,7 @@ internal sealed class PortableMoveFileSystem(PortableDisk disk, FaultInjector fa
     {
         RequireFree(path);
         Directory.CreateDirectory(disk.Host(path));
+        disk.Did(path, () => Directory.Delete(disk.Host(path)));
     });
 
     public void WriteNewFile(string path, ReadOnlySpan<byte> content)
@@ -240,8 +283,9 @@ internal sealed class PortableMoveFileSystem(PortableDisk disk, FaultInjector fa
             {
                 RequireFree(path);
                 File.WriteAllBytes(disk.Host(path), bytes);
+                disk.Flush(path);
             },
-            () => File.WriteAllBytes(disk.Host(path), bytes[..(bytes.Length / 2)]));
+            () => WriteTorn(path, bytes));
     }
 
     public void CopyFile(IPinnedItem source, string destination, Action<long>? bytesCopied, CancellationToken cancellationToken)
@@ -266,41 +310,63 @@ internal sealed class PortableMoveFileSystem(PortableDisk disk, FaultInjector fa
 
                 File.WriteAllBytes(disk.Host(destination), bytes);
                 File.SetLastWriteTimeUtc(disk.Host(destination), source.Entry.LastWriteUtc);
+                disk.Flush(destination);
                 bytesCopied?.Invoke(bytes.Length);
             },
-            () => File.WriteAllBytes(disk.Host(destination), bytes[..(bytes.Length / 2)]));
+            () => WriteTorn(destination, bytes));
     }
 
     public void CopyDirectoryMetadata(string source, string destination) => faults.Write(
         "dates du dossier " + destination,
-        () => Directory.SetLastWriteTimeUtc(disk.Host(destination), Directory.GetLastWriteTimeUtc(disk.Host(source))));
+        () =>
+        {
+            var before = Directory.GetLastWriteTimeUtc(disk.Host(destination));
+            Directory.SetLastWriteTimeUtc(disk.Host(destination), Directory.GetLastWriteTimeUtc(disk.Host(source)));
+            disk.Did(destination, () => Directory.SetLastWriteTimeUtc(disk.Host(destination), before));
+        });
 
     public void Rename(string source, string destination) => faults.Write($"renommage {source} -> {destination}", () =>
     {
         RequireFree(destination);
         Assert.Equal(char.ToUpperInvariant(source[0]), char.ToUpperInvariant(destination[0]));
-        var from = disk.Host(source);
-        var to = disk.Host(destination);
-        if (Directory.Exists(from))
-        {
-            Directory.Move(from, to);
-            foreach (var link in disk.Links.Keys.Where(k => WindowsPath.IsSameOrUnder(k, source)).ToList())
-            {
-                disk.Links.Remove(link, out var target);
-                disk.Links[destination + link[source.Length..]] = target!;
-            }
-        }
-        else
-        {
-            File.Move(from, to, overwrite: false);
-        }
+        Move(source, destination);
+        disk.Did(destination, () => Move(destination, source));
     });
 
     public void SetJunction(string emptyDirectory, string target) => faults.Write("lien " + emptyDirectory, () =>
     {
         Assert.Empty(Directory.EnumerateFileSystemEntries(disk.Host(emptyDirectory)));
         disk.Links[emptyDirectory] = target;
+        disk.Did(emptyDirectory, () => disk.Links.Remove(emptyDirectory));
     });
+
+    private void Move(string source, string destination)
+    {
+        var from = disk.Host(source);
+        var to = disk.Host(destination);
+        if (!Directory.Exists(from))
+        {
+            File.Move(from, to, overwrite: false);
+            return;
+        }
+
+        Directory.Move(from, to);
+        foreach (var link in disk.Links.Keys.Where(k => WindowsPath.IsSameOrUnder(k, source)).ToList())
+        {
+            disk.Links.Remove(link, out var target);
+            disk.Links[destination + link[source.Length..]] = target!;
+        }
+    }
+
+    /// <summary>
+    /// Coupure pendant une écriture. Avec un cache, le pire cas de NTFS : la taille est déjà la bonne, le contenu n'est que
+    /// des zéros. Sinon, la première moitié du fichier.
+    /// </summary>
+    private void WriteTorn(string path, byte[] bytes)
+    {
+        File.WriteAllBytes(disk.Host(path), disk.HasVolatileCache ? new byte[bytes.Length] : bytes[..(bytes.Length / 2)]);
+        disk.Did(path, () => File.Delete(disk.Host(path)));
+    }
 
     private static void RequireVolume(PortableDisk disk, string path)
     {
@@ -357,7 +423,8 @@ internal sealed class PortableMoveFileSystem(PortableDisk disk, FaultInjector fa
             Entry = entry;
             FinalPath = path;
             // Deux casses d'un même chemin désignent le même fichier sous Windows.
-            Identity = OperatingSystem.IsWindows() ? _host.ToUpperInvariant() : _host;
+            var identity = OperatingSystem.IsWindows() ? _host.ToUpperInvariant() : _host;
+            Identity = owner.SameIdentity ? "même fichier" : identity;
             if (!entry.IsDirectory)
             {
                 // Aucun verrou, sur tous les systèmes : le moteur doit rester sûr même si le fichier tenu est modifié. Le
@@ -371,6 +438,8 @@ internal sealed class PortableMoveFileSystem(PortableDisk disk, FaultInjector fa
         public string FinalPath { get; }
 
         public string Identity { get; }
+
+        public bool IsReadFromDisk => _mode == PinMode.ReadFromDisk && !_owner.OnlyCache;
 
         public FileFingerprint ComputeFingerprint(Action<long>? bytesRead, CancellationToken cancellationToken)
         {
@@ -391,13 +460,25 @@ internal sealed class PortableMoveFileSystem(PortableDisk disk, FaultInjector fa
             _faults.Write("suppression " + FinalPath, () =>
             {
                 RequireVolume(_disk, FinalPath);
+                var date = File.GetLastWriteTimeUtc(_host);
                 if (!Entry.IsDirectory)
                 {
+                    var content = File.ReadAllBytes(_host);
                     File.Delete(_host);
+                    _disk.Did(FinalPath, () =>
+                    {
+                        File.WriteAllBytes(_disk.Host(FinalPath), content);
+                        File.SetLastWriteTimeUtc(_disk.Host(FinalPath), date);
+                    });
                 }
-                else if (_disk.Links.Remove(FinalPath))
+                else if (_disk.Links.Remove(FinalPath, out var target))
                 {
                     Directory.Delete(_host, recursive: false);
+                    _disk.Did(FinalPath, () =>
+                    {
+                        Directory.CreateDirectory(_disk.Host(FinalPath));
+                        _disk.Links[FinalPath] = target;
+                    });
                 }
                 else if (Directory.EnumerateFileSystemEntries(_host).Any())
                 {
@@ -406,6 +487,11 @@ internal sealed class PortableMoveFileSystem(PortableDisk disk, FaultInjector fa
                 else
                 {
                     Directory.Delete(_host, recursive: false);
+                    _disk.Did(FinalPath, () =>
+                    {
+                        Directory.CreateDirectory(_disk.Host(FinalPath));
+                        Directory.SetLastWriteTimeUtc(_disk.Host(FinalPath), date);
+                    });
                 }
             });
         }
@@ -415,7 +501,7 @@ internal sealed class PortableMoveFileSystem(PortableDisk disk, FaultInjector fa
 }
 
 /// <summary>Vrais fichiers journaux, avec coupure avant, au milieu ou après chaque ligne.</summary>
-internal sealed class FaultyJournalStorage(IMoveJournalStorage inner, FaultInjector faults) : IMoveJournalStorage
+internal sealed class FaultyJournalStorage(IMoveJournalStorage inner, FaultInjector faults, Action? flushed = null) : IMoveJournalStorage
 {
     public IReadOnlyList<Guid> List()
     {
@@ -435,13 +521,13 @@ internal sealed class FaultyJournalStorage(IMoveJournalStorage inner, FaultInjec
         return inner.IsInUse(job);
     }
 
-    public IMoveJournalFile Create(Guid job)
+    public IMoveJournalFile Create(Guid job, long reservedBytes)
     {
         IMoveJournalFile? file = null;
         try
         {
-            faults.Write("création du journal", () => file = inner.Create(job));
-            return new Journal(file!, faults);
+            faults.Write("création du journal", () => file = inner.Create(job, reservedBytes));
+            return new Journal(file!, faults, flushed);
         }
         catch
         {
@@ -455,7 +541,7 @@ internal sealed class FaultyJournalStorage(IMoveJournalStorage inner, FaultInjec
     public IMoveJournalFile Open(Guid job)
     {
         faults.Read();
-        return new Journal(inner.Open(job), faults);
+        return new Journal(inner.Open(job), faults, flushed);
     }
 
     public string? Archive(Guid job, Func<byte[], bool> isStillUnusable)
@@ -471,7 +557,7 @@ internal sealed class FaultyJournalStorage(IMoveJournalStorage inner, FaultInjec
         return inner.LockAdmission();
     }
 
-    private sealed class Journal(IMoveJournalFile file, FaultInjector faults) : IMoveJournalFile
+    private sealed class Journal(IMoveJournalFile file, FaultInjector faults, Action? flushed) : IMoveJournalFile
     {
         public byte[] ReadAll()
         {
@@ -486,8 +572,17 @@ internal sealed class FaultyJournalStorage(IMoveJournalStorage inner, FaultInjec
             var bytes = line.ToArray();
             var text = System.Text.Encoding.UTF8.GetString(bytes);
             var name = text[(text.IndexOf(':', StringComparison.Ordinal) + 2)..text.IndexOf(',', StringComparison.Ordinal)].Trim('"');
-            faults.Write("journal " + name, () => file.Append(bytes), () => file.Append(bytes.AsSpan(0, bytes.Length / 2)));
+            faults.Write(
+                "journal " + name,
+                () =>
+                {
+                    file.Append(bytes);
+                    flushed?.Invoke();
+                },
+                () => file.Append(bytes.AsSpan(0, bytes.Length / 2)));
         }
+
+        public void ReleaseReserve() => file.ReleaseReserve();
 
         public void Dispose() => file.Dispose();
     }
@@ -508,7 +603,7 @@ internal sealed class MemoryJournalStorage : IMoveJournalStorage
 
     public bool IsInUse(Guid job) => _open.Contains(job);
 
-    public IMoveJournalFile Create(Guid job)
+    public IMoveJournalFile Create(Guid job, long reservedBytes)
     {
         _journals.Add(job, []);
         return Open(job);
@@ -529,6 +624,10 @@ internal sealed class MemoryJournalStorage : IMoveJournalStorage
         public void Truncate(long length) => _bytes.RemoveRange((int)length, _bytes.Count - (int)length);
 
         public void Append(ReadOnlySpan<byte> line) => _bytes.AddRange(line);
+
+        public void ReleaseReserve()
+        {
+        }
 
         public void Dispose() => storage._open.Remove(job);
     }

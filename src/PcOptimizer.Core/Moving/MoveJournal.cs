@@ -54,6 +54,9 @@ internal enum MoveEvent
     Noted,
     ClosingStarted,
     Closed,
+    CopySetAside,
+    CopyCleared,
+    PromoteRepaired,
 }
 
 /// <summary>Une ligne du journal. Seuls les champs utiles à l'événement sont remplis.</summary>
@@ -92,6 +95,9 @@ internal sealed record MoveRecord(MoveEvent Event)
     /// <summary>Clôture : l'ancien emplacement doit être remis en service, le nouveau étant perdu.</summary>
     public bool? Restoring { get; init; }
 
+    /// <summary>Le fichier à supprimer était déjà absent : ce n'est peut-être pas nous qui l'avons supprimé.</summary>
+    public bool? Absent { get; init; }
+
     public ActionIssue? Issue { get; init; }
 }
 
@@ -117,8 +123,11 @@ public interface IMoveJournalFile : IDisposable
     /// <summary>Retire une fin de ligne incomplète laissée par une coupure.</summary>
     void Truncate(long length);
 
-    /// <summary>Ajoute et force l'écriture physique avant de rendre la main.</summary>
+    /// <summary>Ajoute et force l'écriture physique avant de rendre la main. Puise dans la réserve si le disque est plein.</summary>
     void Append(ReadOnlySpan<byte> line);
+
+    /// <summary>Rend l'espace gardé : le déplacement est terminé.</summary>
+    void ReleaseReserve();
 }
 
 public interface IMoveJournalStorage
@@ -130,8 +139,13 @@ public interface IMoveJournalStorage
 
     bool IsInUse(Guid job);
 
+    /// <param name="job">Nouveau déplacement.</param>
+    /// <param name="reservedBytes">
+    /// Espace gardé pour les lignes à venir. Un disque système plein, justement ce que l'utilisateur veut régler, ne doit
+    /// pas empêcher de confirmer le déplacement qui le libérera.
+    /// </param>
     /// <exception cref="MoveJobBusyException">Déjà ouvert ailleurs.</exception>
-    IMoveJournalFile Create(Guid job);
+    IMoveJournalFile Create(Guid job, long reservedBytes);
 
     /// <exception cref="MoveJobBusyException">Déjà ouvert ailleurs.</exception>
     IMoveJournalFile Open(Guid job);
@@ -246,6 +260,10 @@ internal static class MoveJournalCodec
 /// <summary>Journal ouvert d'un déplacement, avec l'état qui en découle.</summary>
 internal sealed class MoveJournal : IDisposable
 {
+    // Ce que la confirmation ou le retour écrit au pire : une intention par lot, un résultat expliqué par fichier.
+    private const long ReserveBase = 256 * 1024;
+    private const long ReservePerFile = 768;
+
     private readonly IMoveJournalFile _file;
     private readonly TimeProvider _time;
     private string _chain;
@@ -268,7 +286,7 @@ internal sealed class MoveJournal : IDisposable
         IMoveJournalFile file;
         try
         {
-            file = storage.Create(plan.JobId);
+            file = storage.Create(plan.JobId, ReserveBase + (ReservePerFile * plan.Files.Count));
         }
         catch (Exception e) when (e is IOException and not MoveJobBusyException or UnauthorizedAccessException)
         {
@@ -349,6 +367,10 @@ internal sealed class MoveJournal : IDisposable
         _chain = chain;
         _sequence++;
         State.Apply(record);
+        if (State.IsClosed)
+        {
+            _file.ReleaseReserve();
+        }
     }
 
     public void Dispose() => _file.Dispose();

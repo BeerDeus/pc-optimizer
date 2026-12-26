@@ -37,11 +37,12 @@ public sealed record MoveDependencies
 
 /// <summary>
 /// Point d'entrée du déplacement. Un échec laisse le déplacement ouvert (Reprendre ou Annuler) ; une annulation par
-/// l'utilisateur pendant la copie nettoie tout de suite ; dans tous les cas les originaux sont intacts.
+/// l'utilisateur pendant la copie nettoie tout de suite ; dans aucun des deux cas un original n'est supprimé.
 /// </summary>
 public sealed class MoveService(MoveDependencies dependencies) : IMoveService
 {
-    private const string OriginalsSafe = "Vos fichiers d'origine sont intacts.";
+    // Ce que l'application a fait, seule chose qu'elle sache : elle n'a pas relu les originaux.
+    private const string OriginalsSafe = "PC Optimizer n'a supprimé aucun de vos fichiers d'origine.";
 
     private readonly IMoveFileSystem _files = dependencies.Files;
     private readonly IMoveJournalStorage _journals = dependencies.Journals;
@@ -83,7 +84,7 @@ public sealed class MoveService(MoveDependencies dependencies) : IMoveService
                 {
                     openJobs = LoadOpenJobs();
                 }
-                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                catch (Exception e) when (IsExpected(e))
                 {
                     // Le planificateur bloque : sans cette liste, deux déplacements pourraient se marcher dessus.
                 }
@@ -126,7 +127,7 @@ public sealed class MoveService(MoveDependencies dependencies) : IMoveService
                 {
                     return Refused(run, "annulé avant de commencer.", ActionOutcome.Cancelled);
                 }
-                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                catch (Exception e) when (IsExpected(e))
                 {
                     return Refused(run, e.Message);
                 }
@@ -169,6 +170,8 @@ public sealed class MoveService(MoveDependencies dependencies) : IMoveService
             {
                 MoveStage.Planned or MoveStage.Copying or MoveStage.Verified or MoveStage.Promoted =>
                     Forward(journal, run with { Title = Title(state.Plan, "Déplacement") }, resuming: true, progress, cancellationToken),
+                MoveStage.AwaitingConfirmation when IsSwitchUndone(state) =>
+                    Forward(journal, run with { Title = Title(state.Plan, "Déplacement") }, resuming: true, progress, cancellationToken),
                 MoveStage.DeletingOriginals => Finish(journal, run, progress, cancellationToken),
                 MoveStage.Closing => Closed(journal, run),
                 MoveStage.RollingBack => Back(journal, run, allowMissingDestination: false, progress, cancellationToken),
@@ -198,6 +201,11 @@ public sealed class MoveService(MoveDependencies dependencies) : IMoveService
 
                     CheckVolume(state.Plan.SourcePath, state.Plan.SourceVolumeSerial, blockers);
                     CheckVolume(state.Plan.DestinationPath, state.Plan.DestinationVolumeSerial, blockers);
+                    if (blockers.Count == 0 && IsSwitchUndone(state))
+                    {
+                        blockers.Add("La mise en service de la copie a été perdue, sans doute dans une coupure de courant. Reprenez d'abord ce déplacement : aucun fichier n'est concerné.");
+                    }
+
                     if (blockers.Count == 0)
                     {
                         gain = Preview(state, state.DestinationPath, "La copie", blockers, warnings, cancellationToken);
@@ -206,6 +214,7 @@ public sealed class MoveService(MoveDependencies dependencies) : IMoveService
                     lines.Add(new("Copie conservée", state.DestinationPath));
                     lines.Add(new("Originaux supprimés", OriginalsPath(state), RiskLevel.Medium));
                     lines.Add(new("Contrôle", "Chaque copie est relue juste avant de supprimer son original. En cas de différence, l'original est gardé."));
+                    lines.Add(new("Sauvegarde en ligne", "Si l'ancien emplacement est synchronisé (Google Drive, Dropbox…), la suppression peut aussi s'appliquer en ligne et sur vos autres appareils.", RiskLevel.Medium));
                     lines.Add(new("Une fois commencé", "Le retour en arrière n'est plus possible."));
                 }
 
@@ -243,6 +252,7 @@ public sealed class MoveService(MoveDependencies dependencies) : IMoveService
                 var blockers = new List<string>();
                 var warnings = new List<string>();
                 var lines = new List<RecapLine>();
+                var risk = RiskLevel.Low;
                 if (Load(jobId, blockers) is { } state)
                 {
                     if (!CanRollBack(state.Stage))
@@ -257,23 +267,13 @@ public sealed class MoveService(MoveDependencies dependencies) : IMoveService
                     }
 
                     CheckVolume(state.Plan.SourcePath, state.Plan.SourceVolumeSerial, blockers);
+                    lines.Add(new("Remis en service", state.Plan.SourcePath));
                     if (blockers.Count == 0)
                     {
-                        var missing = new List<string>();
-                        CheckVolume(state.Plan.DestinationPath, state.Plan.DestinationVolumeSerial, missing);
-                        if (missing.Count > 0)
-                        {
-                            warnings.Add("Le disque de destination n'est pas branché : l'ancien emplacement sera remis en service, mais la copie restera sur ce disque. Rebranchez-le d'abord si vous voulez qu'elle soit retirée.");
-                        }
-                        else if (state.Stage == MoveStage.AwaitingConfirmation)
-                        {
-                            Preview(state, OriginalsPath(state), "L'original", blockers, warnings, cancellationToken);
-                        }
+                        risk = PreviewRollback(state, blockers, warnings, lines, cancellationToken);
                     }
 
-                    lines.Add(new("Remis en service", state.Plan.SourcePath));
-                    lines.Add(new("Copie retirée", state.Stage is MoveStage.AwaitingConfirmation or MoveStage.Promoted ? state.DestinationPath : state.PartialPath));
-                    lines.Add(new("Fichiers modifiés ou ajoutés depuis", "Conservés avec la copie et listés à la fin."));
+                    lines.Add(new("Contrôle", "Chaque original est relu juste avant de retirer sa copie. En cas de différence, la copie est gardée et listée."));
                 }
 
                 return new Simulation<RollbackPlan>(
@@ -283,8 +283,10 @@ public sealed class MoveService(MoveDependencies dependencies) : IMoveService
                         Title = "Revenir à l'ancien emplacement",
                         Description = "L'ancien emplacement est remis en service, puis la copie est retirée, fichier par fichier, seulement si l'original identique est toujours là.",
                         Lines = lines,
-                        Risk = RiskLevel.Low,
-                        Reversibility = Reversibility.Reversible,
+                        Risk = risk,
+
+                        // Les copies retirées ne reviennent pas : il faudrait refaire tout le déplacement.
+                        Reversibility = Reversibility.Irreversible,
                         Warnings = warnings,
                         Blockers = blockers,
                     },
@@ -385,7 +387,7 @@ public sealed class MoveService(MoveDependencies dependencies) : IMoveService
         {
             Engine(journal, null).Close();
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        catch (Exception e) when (IsExpected(e))
         {
             return Refused(run, Explain(e)) with { Summary = $"Ce déplacement n'a pas pu être retiré de la liste : {Explain(e)} Aucun fichier n'a été supprimé." };
         }
@@ -420,7 +422,7 @@ public sealed class MoveService(MoveDependencies dependencies) : IMoveService
                 FinishedAt = _time.GetUtcNow(),
             };
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        catch (Exception e) when (IsExpected(e))
         {
             return Refused(run, e.Message);
         }
@@ -455,7 +457,7 @@ public sealed class MoveService(MoveDependencies dependencies) : IMoveService
         {
             return new(null, (e as MoveJournalCorruptedException)?.Plan, "Le journal de ce déplacement est abîmé.", null);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        catch (Exception e) when (IsExpected(e))
         {
             // Illisible pour l'instant n'est pas abîmé : rien ne prouve que ce déplacement est sans issue.
             return new(null, null, null, e is FileNotFoundException ? "Ce déplacement est introuvable." : e.Message);
@@ -533,7 +535,7 @@ public sealed class MoveService(MoveDependencies dependencies) : IMoveService
             {
                 return Refused(run, "annulé avant de commencer.", ActionOutcome.Cancelled);
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            catch (Exception e) when (IsExpected(e))
             {
                 return Refused(run, e.Message);
             }
@@ -548,11 +550,15 @@ public sealed class MoveService(MoveDependencies dependencies) : IMoveService
         {
             engine.RunForward(resuming, cancellationToken);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (state.Stage != MoveStage.AwaitingConfirmation)
         {
             return CleanUpAfterCancel(journal, engine, run);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        catch (OperationCanceledException)
+        {
+            return Refused(run, "reprise arrêtée, la mise en service de la copie reste à refaire.", ActionOutcome.Cancelled);
+        }
+        catch (Exception e) when (IsExpected(e))
         {
             return Record(run, state, HistoryKind.Move, undo: false, new()
             {
@@ -574,9 +580,20 @@ public sealed class MoveService(MoveDependencies dependencies) : IMoveService
             FreedBytes = 0,
             ProcessedCount = copied,
             Issues = state.Issues,
-            Verification = new(VerificationState.Verified, "Chaque copie a été relue sur le disque : elle est identique à l'original."),
+            Verification = VerifyForward(engine),
         });
     }
+
+    private static VerificationResult VerifyForward(MoveEngine engine) => engine switch
+    {
+        { ChangedCopies: > 0 } => new(
+            VerificationState.Mismatch,
+            $"{Format.Count(engine.ChangedCopies)} copie(s) ont changé depuis leur mise en service ; les autres ont été relues et sont identiques à l'original."),
+        { CopiesReadFromDisk: true } => new(VerificationState.Verified, "Chaque copie a été relue sur le disque : elle est identique à l'original."),
+        _ => new(
+            VerificationState.Verified,
+            "Chaque copie a été relue et est identique à l'original. Ce disque ne permet pas la relecture directe : elle est passée par la mémoire de Windows."),
+    };
 
     private ExecutionReport CleanUpAfterCancel(MoveJournal journal, MoveEngine engine, Run run)
     {
@@ -586,7 +603,7 @@ public sealed class MoveService(MoveDependencies dependencies) : IMoveService
             // L'annulation a été demandée : le nettoyage, lui, doit aller à son terme.
             engine.RollBack(allowMissingDestination: false, CancellationToken.None);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        catch (Exception e) when (IsExpected(e))
         {
             return Record(run, state, HistoryKind.Move, undo: false, new()
             {
@@ -621,15 +638,19 @@ public sealed class MoveService(MoveDependencies dependencies) : IMoveService
         catch (OperationCanceledException)
         {
             outcome = ActionOutcome.Cancelled;
-            interruption = "Suppression arrêtée. Les fichiers restants existent aux deux emplacements : vous pourrez reprendre.";
+            interruption = "Suppression arrêtée. Les originaux restants n'ont pas été touchés : vous pourrez reprendre.";
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        catch (Exception e) when (IsExpected(e))
         {
             outcome = ActionOutcome.Failed;
-            interruption = $"Suppression interrompue : {Explain(e)} Aucun fichier n'est perdu, vous pourrez reprendre.";
+            interruption = $"Suppression interrompue : {Explain(e)} Chaque original supprimé avait une copie identique, relue juste avant. Vous pourrez reprendre.";
         }
 
-        var deleted = state.Files.Where(f => f.Status == JobFileStatus.OriginalDeleted).ToList();
+        var gone = state.Files.Where(f => f.Status == JobFileStatus.OriginalDeleted).ToList();
+        var deleted = gone.Count(f => !f.WasAbsent);
+        var absent = gone.Count - deleted;
+        var result = $"{Format.Count(deleted)} original(aux) supprimé(s)"
+            + (absent > 0 ? $", {Format.Count(absent)} déjà absent(s)" : string.Empty);
         var kept = Kept(state);
         if (interruption is null && kept.Count > 0)
         {
@@ -641,12 +662,12 @@ public sealed class MoveService(MoveDependencies dependencies) : IMoveService
             Title = run.Title,
             Outcome = outcome,
             Summary = interruption ?? (kept.Count == 0
-                ? $"Déplacement terminé : {Format.Count(deleted.Count)} original(aux) supprimé(s), la copie est à {state.DestinationPath}."
-                : $"Déplacement terminé : {Format.Count(deleted.Count)} original(aux) supprimé(s), {Format.Count(kept.Count)} élément(s) laissé(s) en place par sécurité."),
+                ? $"Déplacement terminé : {result}. La copie est à {state.DestinationPath}."
+                : $"Déplacement terminé : {result}. {Format.Count(kept.Count)} élément(s) à regarder."),
             FreedBytes = Freed(run, state.Plan.SourcePath),
-            ProcessedCount = deleted.Count,
+            ProcessedCount = deleted,
             Issues = kept,
-            Verification = VerifyFinalized(state, deleted),
+            Verification = VerifyFinalized(state, gone),
         });
     }
 
@@ -663,12 +684,12 @@ public sealed class MoveService(MoveDependencies dependencies) : IMoveService
         catch (OperationCanceledException)
         {
             outcome = ActionOutcome.Cancelled;
-            interruption = "Retour en arrière arrêté. Aucun fichier n'est perdu : vous pourrez le reprendre.";
+            interruption = "Retour en arrière arrêté. Les copies restantes n'ont pas été touchées : vous pourrez le reprendre.";
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        catch (Exception e) when (IsExpected(e))
         {
             outcome = ActionOutcome.Failed;
-            interruption = $"Retour en arrière interrompu : {Explain(e)} Aucun fichier n'est perdu, vous pourrez le reprendre.";
+            interruption = $"Retour en arrière interrompu : {Explain(e)} Aucune copie n'a été retirée sans son original identique, relu juste avant. Vous pourrez reprendre.";
         }
 
         var kept = Kept(state);
@@ -722,9 +743,21 @@ public sealed class MoveService(MoveDependencies dependencies) : IMoveService
 
         try
         {
-            return _files.Find(state.OriginalRestorePath ?? state.Plan.SourcePath) is { IsLink: false }
-                ? new(VerificationState.Verified, "Vos fichiers d'origine sont à leur place.")
-                : new(VerificationState.Mismatch, "L'ancien emplacement est absent. Les copies ont été conservées.");
+            var survey = OriginalsSurvey.Read(_files, state, state.OriginalRestorePath ?? state.Plan.SourcePath);
+            var different = state.Files.Count(f => f.KeptReason is not null);
+            return survey switch
+            {
+                { Missing: > 0 } => new(
+                    VerificationState.Mismatch,
+                    $"{Format.Count(survey.Missing)} fichier(s) d'origine sur {Format.Count(survey.Total)} sont absents de l'ancien emplacement. Leur copie n'a pas été retirée."),
+                _ when different > 0 => new(
+                    VerificationState.Mismatch,
+                    $"Tous les fichiers d'origine sont présents, mais {Format.Count(different)} copie(s) gardée(s) n'ont pas pu être confirmées identiques. Comparez-les avant de les supprimer."),
+                { Changed: > 0 } => new(
+                    VerificationState.Verified,
+                    $"Tous les fichiers d'origine sont présents. {Format.Count(survey.Changed)} ont changé de taille ou de date depuis le début du déplacement."),
+                _ => new(VerificationState.Verified, "Tous les fichiers d'origine sont à leur place, avec leur taille et leur date d'avant."),
+            };
         }
         catch (MoveIOException e)
         {
@@ -732,10 +765,23 @@ public sealed class MoveService(MoveDependencies dependencies) : IMoveService
         }
     }
 
+    /// <summary>
+    /// Échecs à raconter à l'utilisateur au lieu de les laisser remonter. InvalidOperationException : journal incohérent,
+    /// ou pilote qui répond n'importe quoi ; dans les deux cas le moteur s'est arrêté avant l'effet suivant.
+    /// </summary>
+    private static bool IsExpected(Exception e) =>
+        e is IOException or UnauthorizedAccessException or InvalidOperationException;
+
     private static string Explain(Exception e) => e.Message.TrimEnd().TrimEnd('.') + ".";
 
-    private static List<ActionIssue> Kept(MoveJobState state) =>
-        [.. state.Files.Where(f => f.KeptReason is not null).Select(f => new ActionIssue(f.RelativePath, f.KeptReason!)), .. state.Issues];
+    /// <summary>Un fichier gardé est désigné par son emplacement complet : c'est là que l'utilisateur doit aller voir.</summary>
+    private static List<ActionIssue> Kept(MoveJobState state)
+    {
+        var root = state.Stage is MoveStage.RollingBack or MoveStage.RolledBack
+            ? state.RollbackOfPromoted ? state.DestinationPath : state.PayloadPath
+            : OriginalsPath(state);
+        return [.. state.Files.Where(f => f.KeptReason is not null).Select(f => new ActionIssue(PathOf(state, root, f), f.KeptReason!)), .. state.Issues];
+    }
 
     private ExecutionReport Refused(Run run, string reason, ActionOutcome outcome = ActionOutcome.Failed) => new()
     {
@@ -774,7 +820,7 @@ public sealed class MoveService(MoveDependencies dependencies) : IMoveService
 
             return report;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        catch (Exception e) when (IsExpected(e))
         {
             return report with { Issues = [.. report.Issues, new("Historique", "Cette opération n'a pas pu y être inscrite : " + e.Message)] };
         }
@@ -816,7 +862,7 @@ public sealed class MoveService(MoveDependencies dependencies) : IMoveService
             {
                 // Retiré entre la liste et la lecture.
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
+            catch (Exception e) when (IsExpected(e))
             {
                 jobs.Add(Damaged(id, e));
             }
@@ -825,9 +871,22 @@ public sealed class MoveService(MoveDependencies dependencies) : IMoveService
         return jobs;
     }
 
-    private static MoveJob ToJob(MoveJobState state, bool running)
+    private bool IsSwitchUndone(MoveJobState state)
     {
-        var active = state.Stage != MoveStage.AwaitingConfirmation;
+        try
+        {
+            return state.Stage == MoveStage.AwaitingConfirmation && MoveEngine.IsSwitchUndone(_files, dependencies.KnownFolders, state);
+        }
+        catch (Exception e) when (IsExpected(e))
+        {
+            // Illisible n'est pas défait : les contrôles de chaque action diront pourquoi.
+            return false;
+        }
+    }
+
+    private MoveJob ToJob(MoveJobState state, bool running)
+    {
+        var active = state.Stage != MoveStage.AwaitingConfirmation || IsSwitchUndone(state);
         return new()
         {
             Id = state.Plan.JobId,
@@ -893,7 +952,7 @@ public sealed class MoveService(MoveDependencies dependencies) : IMoveService
 
             blockers.Add("Ce déplacement est déjà terminé.");
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
+        catch (Exception e) when (IsExpected(e))
         {
             blockers.Add(e is FileNotFoundException ? "Ce déplacement est introuvable." : e.Message);
         }
@@ -956,6 +1015,77 @@ public sealed class MoveService(MoveDependencies dependencies) : IMoveService
         }
 
         return size;
+    }
+
+    /// <summary>Après une interruption, seul le disque dit si l'original est encore mis de côté.</summary>
+    private string LocateOriginals(MoveJobState state) =>
+        state.OriginalRenameStarted && _files.Find(state.OriginalAsidePath) is not null
+            ? state.OriginalAsidePath
+            : state.OriginalRestorePath ?? state.Plan.SourcePath;
+
+    /// <summary>Dit ce que le retour change vraiment : ce qui manque à l'ancien emplacement, et le travail fait depuis.</summary>
+    private RiskLevel PreviewRollback(
+        MoveJobState state, List<string> blockers, List<string> warnings, List<RecapLine> lines, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var isPresent = VolumeProblem(state.Plan.DestinationPath, state.Plan.DestinationVolumeSerial) is null;
+            var isInService = state.SwitchedAt is not null || state.KnownFolderNew is not null || state.OriginalRenameStarted;
+            var root = LocateOriginals(state);
+            var survey = OriginalsSurvey.Read(_files, state, root);
+            if (isInService && _files.Find(root) is null)
+            {
+                blockers.Add($"L'ancien emplacement est introuvable ({root}) : il n'y a rien à remettre en service.");
+                return RiskLevel.High;
+            }
+
+            var movesPlace = state.KnownFolderNew is not null || state.OriginalRenameStarted;
+            if (survey.Missing > 0)
+            {
+                if (isPresent && movesPlace && survey.IsMuchMissing)
+                {
+                    blockers.Add(survey.Refusal);
+                    return RiskLevel.High;
+                }
+
+                warnings.Add($"{Format.Count(survey.Missing)} fichier(s) d'origine sur {Format.Count(survey.Total)} manquent à l'ancien emplacement. Leur copie sera gardée et listée.");
+            }
+
+            var place = isInService ? state.DestinationPath : state.PartialPath;
+            var since = Format.DateTime(state.SwitchedAt ?? state.UpdatedAt);
+            if (!isPresent)
+            {
+                lines.Add(new("Copie laissée", place));
+                warnings.Add("Le disque de destination n'est pas branché : l'ancien emplacement sera remis en service, mais la copie restera sur ce disque. Rebranchez-le d'abord si vous voulez qu'elle soit contrôlée et retirée."
+                    + (isInService ? $" Vos fichiers créés ou modifiés depuis le {since} sont uniquement sur ce disque : ne l'effacez pas." : string.Empty));
+                return isInService ? RiskLevel.High : RiskLevel.Low;
+            }
+
+            lines.Add(new("Copie retirée", place));
+            if (!isInService || _files.Find(state.DestinationPath) is null)
+            {
+                return survey.Missing > 0 ? RiskLevel.Medium : RiskLevel.Low;
+            }
+
+            var recent = RecentWork.Read(_files, state, cancellationToken);
+            if (recent.IsEmpty)
+            {
+                lines.Add(new("Travail récent", $"Aucun fichier modifié ni ajouté depuis le {since}, d'après les tailles et les dates"));
+                return survey.Missing > 0 ? RiskLevel.Medium : RiskLevel.Low;
+            }
+
+            var summary = $"{Format.Count(recent.Modified.Count)} modifié(s), {Format.Count(recent.Added.Count)} nouveau(x) depuis le {since}";
+            lines.Add(new("Travail récent", summary, RiskLevel.Medium));
+            warnings.Add($"{summary} : ces fichiers resteront dans {state.DestinationPath}"
+                + (movesPlace ? $" et ne seront plus dans « {MoveNames.Leaf(state.Plan.SourcePath)} », où vous retrouverez les anciennes versions." : ".")
+                + $" {MovePlanner.Examples([.. recent.Modified, .. recent.Added])}");
+            return RiskLevel.Medium;
+        }
+        catch (MoveIOException e)
+        {
+            blockers.Add("Contrôle impossible : " + e.Message);
+            return RiskLevel.High;
+        }
     }
 
     private static string OriginalsPath(MoveJobState state) =>

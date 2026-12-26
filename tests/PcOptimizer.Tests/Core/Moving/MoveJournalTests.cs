@@ -210,7 +210,7 @@ public class MoveJournalTests
         foreach (var value in Enum.GetValues<MoveEvent>())
         {
             var state = MoveJobState.Replay([new(MoveEvent.Planned) { Plan = plan }]);
-            state.Apply(new(value) { Plan = plan, Index = 0 });
+            state.Apply(new(value) { Plan = plan, Index = 0, Path = "x" });
         }
     }
 
