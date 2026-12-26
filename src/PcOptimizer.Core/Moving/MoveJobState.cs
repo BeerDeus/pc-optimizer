@@ -82,6 +82,9 @@ internal sealed class MoveJobState
 
     public string MarkerPath => MoveNames.Join(PartialPath, MoveNames.MarkerName(Plan.JobId));
 
+    /// <summary>Écrit juste après le renommage final, pour que celui-ci soit physiquement sur le disque.</summary>
+    public string SealPath => MarkerPath + ".fin";
+
     /// <summary>Nom donné à l'original pendant qu'un lien occupe sa place.</summary>
     public string OriginalAsidePath { get; private set; } = string.Empty;
 
@@ -192,9 +195,6 @@ internal sealed class MoveJobState
             case MoveEvent.LinkIntent:
                 LinkStarted = true;
                 break;
-            case MoveEvent.LinkRemoveDone:
-                LinkStarted = false;
-                break;
             case MoveEvent.OriginalRestoreIntent:
                 OriginalRestorePath = record.Path;
                 break;
@@ -238,7 +238,7 @@ internal sealed class MoveJobState
             case MoveEvent.ContainerRemoveIntent or MoveEvent.CopyIntent or MoveEvent.DeleteIntent
                 or MoveEvent.DirectoriesDeleteIntent or MoveEvent.CopyDeleteIntent or MoveEvent.CopyDirectoriesDeleteIntent
                 or MoveEvent.KnownFolderDone or MoveEvent.OriginalRenameDone or MoveEvent.LinkDone
-                or MoveEvent.KnownFolderRestoreIntent or MoveEvent.KnownFolderRestoreDone or MoveEvent.LinkRemoveIntent
+                or MoveEvent.KnownFolderRestoreIntent or MoveEvent.KnownFolderRestoreDone or MoveEvent.LinkRemoveIntent or MoveEvent.LinkRemoveDone
                 or MoveEvent.OriginalRestoreDone or MoveEvent.Noted or MoveEvent.PromoteRepaired:
                 // L'état réel de ces étapes se lit sur le disque à la reprise, jamais ici.
                 break;

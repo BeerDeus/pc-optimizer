@@ -18,7 +18,18 @@ internal sealed partial class MoveEngine
         }
 
         RequireVolumes();
+        RepairPromotion();
         RequireCopy();
+        if (UseKnownFolders(k => IsSwitchUndone(files, k, State)))
+        {
+            if (State.Stage == MoveStage.AwaitingConfirmation)
+            {
+                throw new MoveFailedException("La mise en service de la copie est à refaire : reprenez d'abord ce déplacement.");
+            }
+
+            Switch();
+        }
+
 
         if (State.KnownFolderNew is { } expected
             && !WindowsPath.AreEqual(UseKnownFolders(k => k.GetPath(Plan.Request.KnownFolder!.Value)), expected))
@@ -32,7 +43,12 @@ internal sealed partial class MoveEngine
         }
 
         var originals = OriginalRoot();
-        var doomed = State.Files.Where(f => f.Status == JobFileStatus.Copied).ToList();
+
+        // Une suppression notée faite peut avoir été perdue dans une coupure : le fichier est revenu, il est retraité.
+        var doomed = State.Files
+            .Where(f => f.Status == JobFileStatus.Copied
+                || (f.Status == JobFileStatus.OriginalDeleted && files.Find(At(originals, f)) is not null))
+            .ToList();
         progress.Start("Vérification des copies, puis suppression des originaux", doomed.Sum(f => f.Size) * 2);
         foreach (var batch in Batches(doomed))
         {
@@ -62,6 +78,7 @@ internal sealed partial class MoveEngine
 
         RemoveDirectories(originals, MoveEvent.DirectoriesDeleteIntent, guard.CheckMoveSource, "Laissé à l'ancien emplacement.");
         RemoveContainer();
+        SealBothSides();
         RequireVolumes();
         journal.Write(new(MoveEvent.Completed));
     }
@@ -108,6 +125,11 @@ internal sealed partial class MoveEngine
             journal.Write(new(MoveEvent.RollbackStarted) { Promoted = promoted });
         }
 
+        if (destinationPresent)
+        {
+            RepairPromotion();
+        }
+
         progress.Step("Remise en service de l'ancien emplacement");
         var originals = RestoreOriginalPlace();
         RestoreKnownFolder(originals, destinationPresent);
@@ -115,6 +137,7 @@ internal sealed partial class MoveEngine
         {
             Note(State.RollbackOfPromoted ? State.DestinationPath : State.PartialPath,
                 "Le disque de destination n'est pas branché : la copie qui s'y trouve n'a pas été retirée. Les fichiers créés ou modifiés depuis la copie ne sont que là : ne l'effacez pas.");
+            SealBothSides();
             RequireVolume(Plan.SourcePath, Plan.SourceVolumeSerial, "d'origine");
             journal.Write(new(MoveEvent.RolledBack));
             return;
@@ -126,10 +149,11 @@ internal sealed partial class MoveEngine
         }
         else
         {
-            RemovePartialCopies(cancellationToken);
+            RemovePartialCopies(originals, cancellationToken);
         }
 
         RemoveContainer();
+        SealBothSides();
         RequireVolumes();
         journal.Write(new(MoveEvent.RolledBack));
     }
@@ -164,6 +188,7 @@ internal sealed partial class MoveEngine
             }
         }
 
+        SealBothSides();
         var onlyCopies = State.Files.Count(f => f.Status == JobFileStatus.OriginalDeleted);
         if (onlyCopies > 0)
         {
@@ -242,7 +267,10 @@ internal sealed partial class MoveEngine
 
     private void RemovePromotedCopies(string originals, CancellationToken cancellationToken)
     {
-        var doomed = State.Files.Where(f => f.Status == JobFileStatus.Copied).ToList();
+        var doomed = State.Files
+            .Where(f => f.Status == JobFileStatus.Copied
+                || (f.Status == JobFileStatus.CopyDeleted && files.Find(At(State.DestinationPath, f)) is not null))
+            .ToList();
         progress.Start("Vérification des originaux, puis retrait de la copie", doomed.Sum(f => f.Size) * 2);
         foreach (var batch in Batches(doomed))
         {
@@ -272,14 +300,16 @@ internal sealed partial class MoveEngine
     /// Copie sans nom final. Une copie validée suit la règle commune : elle ne part que si l'original, relu, est identique.
     /// Un fragment jamais validé ne part que si son original n'a pas bougé depuis le début.
     /// </summary>
-    private void RemovePartialCopies(CancellationToken cancellationToken)
+    private void RemovePartialCopies(string originals, CancellationToken cancellationToken)
     {
         if (files.Find(State.PayloadPath) is null)
         {
             return;
         }
 
-        var doomed = State.Files.Where(f => f.Status != JobFileStatus.CopyDeleted).ToList();
+        var doomed = State.Files
+            .Where(f => f.Status != JobFileStatus.CopyDeleted || files.Find(At(State.PayloadPath, f)) is not null)
+            .ToList();
         progress.Start("Vérification des originaux, puis retrait de la copie", doomed.Where(f => f.Fingerprint is not null).Sum(f => f.Size) * 2);
         foreach (var batch in Batches(doomed))
         {
@@ -290,12 +320,12 @@ internal sealed partial class MoveEngine
                 cancellationToken.ThrowIfCancellationRequested();
                 progress.Item(file.RelativePath);
                 var victim = At(State.PayloadPath, file);
-                var original = At(Plan.SourcePath, file);
+                var original = At(originals, file);
                 var outcome = file.Fingerprint is null
                     ? RemoveFragment(file, victim, original)
                     : PairedDeletion.Delete(
                         files, guard.CheckMoveDestination, victim, original, expected: null, progress.Add, cancellationToken);
-                Record(outcome, file, State.PayloadPath, Plan.SourcePath, MoveEvent.CopyDeleteDone, MoveEvent.CopyKept);
+                Record(outcome, file, State.PayloadPath, originals, MoveEvent.CopyDeleteDone, MoveEvent.CopyKept);
             }
         }
 

@@ -5,7 +5,7 @@ using PcOptimizer.Core.Safety;
 
 namespace PcOptimizer.Core.Moving;
 
-/// <summary>Arrêt propre avec une explication pour l'utilisateur. Rien n'a été perdu.</summary>
+/// <summary>Arrêt propre, entre deux effets, avec une explication pour l'utilisateur.</summary>
 internal sealed class MoveFailedException(string message, Exception? inner = null) : IOException(message, inner);
 
 /// <summary>
@@ -39,13 +39,14 @@ internal sealed partial class MoveEngine(
     /// <param name="cancellationToken">Pris en compte jusqu'à la bascule, qui est brève et va toujours à son terme.</param>
     public void RunForward(bool resuming, CancellationToken cancellationToken)
     {
-        if (State.Stage is not (MoveStage.Planned or MoveStage.Copying or MoveStage.Verified or MoveStage.Promoted))
+        if (State.Stage is not (MoveStage.Planned or MoveStage.Copying or MoveStage.Verified or MoveStage.Promoted or MoveStage.AwaitingConfirmation))
         {
             throw new MoveFailedException("Ce déplacement n'est plus à l'étape de copie.");
         }
 
         RequireVolumes();
         RequireAllowed();
+        RepairPromotion();
         if (!IsPromoted())
         {
             EnsureContainer();
@@ -63,6 +64,7 @@ internal sealed partial class MoveEngine(
         }
         else
         {
+            SealPromotion();
             RecheckPromotedCopies(cancellationToken);
         }
 
@@ -134,6 +136,92 @@ internal sealed partial class MoveEngine(
 
         RequireVolumes();
         throw new MoveFailedException("La copie est introuvable sur le disque de destination : annulez ce déplacement.");
+    }
+
+    /// <summary>
+    /// Une coupure de courant peut effacer le renommage final sur le disque cible alors que le journal, sur un autre disque,
+    /// le dit fait et que la suite s'est appuyée dessus. Le contenu est alors resté dans le dossier temporaire : on le renomme.
+    /// </summary>
+    private void RepairPromotion()
+    {
+        var wasPromoted = State.Stage is MoveStage.Promoted or MoveStage.AwaitingConfirmation or MoveStage.DeletingOriginals
+            || (State.Stage == MoveStage.RollingBack && State.RollbackOfPromoted);
+        if (!wasPromoted || files.Find(State.PayloadPath) is null)
+        {
+            return;
+        }
+
+        if (files.Find(State.DestinationPath) is not null)
+        {
+            throw new MoveFailedException($"Un autre élément occupe la place de la copie : {State.DestinationPath}. Renommez-le, puis reprenez.");
+        }
+
+        Require(guard.CheckMoveDestination(State.DestinationPath));
+        journal.Write(new(MoveEvent.PromoteRepaired) { Path = State.DestinationPath });
+        files.Rename(State.PayloadPath, State.DestinationPath);
+        SealPromotion();
+    }
+
+    private void SealPromotion()
+    {
+        if (files.Find(State.PartialPath) is { IsPlainDirectory: true })
+        {
+            Seal(State.SealPath, deleteAfter: false);
+        }
+    }
+
+    /// <summary>
+    /// Avant de clore le journal : les derniers renommages et suppressions des deux disques sont physiquement écrits. Sans
+    /// cela, une coupure pourrait les effacer alors que plus rien ne les surveille.
+    /// </summary>
+    private void SealBothSides()
+    {
+        Seal(State.OriginalAsidePath + ".fin", deleteAfter: true);
+        if (IsVolumePresent(Plan.DestinationPath, Plan.DestinationVolumeSerial))
+        {
+            Seal(State.PartialPath + ".fin", deleteAfter: true);
+        }
+    }
+
+    /// <summary>
+    /// Un renommage ou une suppression n'est écrit physiquement que plus tard, mais toujours avant le contenu d'un fichier
+    /// créé ensuite sur le même disque et vidé. Créer un petit fichier suffit donc à tout fixer.
+    /// </summary>
+    private void Seal(string path, bool deleteAfter)
+    {
+        try
+        {
+            RemoveSeal(path);
+            if (files.Find(path) is not null)
+            {
+                return;
+            }
+
+            files.WriteNewFile(path, MarkerContent());
+            if (deleteAfter)
+            {
+                RemoveSeal(path);
+            }
+        }
+        catch (MoveIOException)
+        {
+            // Dossier parent protégé ou disque plein. Seule une coupure dans les secondes qui suivent aurait un effet, sans
+            // perte de fichier : la reprise regarde toujours le disque.
+        }
+    }
+
+    private void RemoveSeal(string path)
+    {
+        if (files.Find(path) is not { IsPlainFile: true } entry || entry.Size > MarkerContent().Length)
+        {
+            return;
+        }
+
+        using var seal = files.Open(path, PinMode.Delete);
+        if (WindowsPath.AreEqual(seal.FinalPath, path) && guard.CheckMoveDestination(seal.FinalPath).IsAllowed)
+        {
+            seal.Delete();
+        }
     }
 
     private byte[] MarkerContent() =>
@@ -672,6 +760,7 @@ internal sealed partial class MoveEngine(
             Note(State.DestinationPath, "Le nom prévu a été pris entre-temps : la copie porte ce nom.");
         }
 
+        SealPromotion();
         journal.Write(new(MoveEvent.PromoteDone));
     }
 
@@ -695,6 +784,7 @@ internal sealed partial class MoveEngine(
                 }
             }
 
+            RemoveSeal(State.SealPath);
             if (!DeleteDirectory(State.PartialPath, guard.CheckMoveDestination))
             {
                 Note(State.PartialPath, "Le dossier de copie temporaire contient encore des éléments : il est laissé en place.");

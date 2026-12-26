@@ -499,6 +499,11 @@ public class MoveFaultTests
         bench.Stranger(bench.Destination + @"\Sous\rapport.txt", "chiffres");
         for (var second = 1; ; second++)
         {
+            if ((await bench.Start().Service.ListOpenJobsAsync(default)).Count == 0)
+            {
+                break;
+            }
+
             var session = bench.Start(new FaultInjector { CrashAt = second, Kind = CrashKind.After });
             try
             {
@@ -702,7 +707,7 @@ public class MoveFaultTests
         var session = bench.Start();
         await session.MoveAsync(bench.Request);
         var job = await session.OnlyJobAsync();
-        bench.Disk.KnownFolders[KnownFolderId.Documents] = bench.Source;
+        bench.Disk.KnownFolders[KnownFolderId.Documents] = @"C:\Données";
         var report = await session.FinalizeAsync(job.Id);
         Assert.Equal(ActionOutcome.Failed, report.Outcome);
         bench.AssertOriginalsAt(bench.Source);

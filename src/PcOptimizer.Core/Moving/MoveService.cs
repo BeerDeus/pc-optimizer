@@ -37,7 +37,7 @@ public sealed record MoveDependencies
 
 /// <summary>
 /// Point d'entrée du déplacement. Un échec laisse le déplacement ouvert (Reprendre ou Annuler) ; une annulation par
-/// l'utilisateur pendant la copie nettoie tout de suite ; dans tous les cas les originaux sont intacts.
+/// l'utilisateur pendant la copie nettoie tout de suite ; dans aucun des deux cas un original n'est supprimé.
 /// </summary>
 public sealed class MoveService(MoveDependencies dependencies) : IMoveService
 {
@@ -170,6 +170,8 @@ public sealed class MoveService(MoveDependencies dependencies) : IMoveService
             {
                 MoveStage.Planned or MoveStage.Copying or MoveStage.Verified or MoveStage.Promoted =>
                     Forward(journal, run with { Title = Title(state.Plan, "Déplacement") }, resuming: true, progress, cancellationToken),
+                MoveStage.AwaitingConfirmation when IsSwitchUndone(state) =>
+                    Forward(journal, run with { Title = Title(state.Plan, "Déplacement") }, resuming: true, progress, cancellationToken),
                 MoveStage.DeletingOriginals => Finish(journal, run, progress, cancellationToken),
                 MoveStage.Closing => Closed(journal, run),
                 MoveStage.RollingBack => Back(journal, run, allowMissingDestination: false, progress, cancellationToken),
@@ -199,6 +201,11 @@ public sealed class MoveService(MoveDependencies dependencies) : IMoveService
 
                     CheckVolume(state.Plan.SourcePath, state.Plan.SourceVolumeSerial, blockers);
                     CheckVolume(state.Plan.DestinationPath, state.Plan.DestinationVolumeSerial, blockers);
+                    if (blockers.Count == 0 && IsSwitchUndone(state))
+                    {
+                        blockers.Add("La mise en service de la copie a été perdue, sans doute dans une coupure de courant. Reprenez d'abord ce déplacement : aucun fichier n'est concerné.");
+                    }
+
                     if (blockers.Count == 0)
                     {
                         gain = Preview(state, state.DestinationPath, "La copie", blockers, warnings, cancellationToken);
@@ -207,6 +214,7 @@ public sealed class MoveService(MoveDependencies dependencies) : IMoveService
                     lines.Add(new("Copie conservée", state.DestinationPath));
                     lines.Add(new("Originaux supprimés", OriginalsPath(state), RiskLevel.Medium));
                     lines.Add(new("Contrôle", "Chaque copie est relue juste avant de supprimer son original. En cas de différence, l'original est gardé."));
+                    lines.Add(new("Sauvegarde en ligne", "Si l'ancien emplacement est synchronisé (Google Drive, Dropbox…), la suppression peut aussi s'appliquer en ligne et sur vos autres appareils.", RiskLevel.Medium));
                     lines.Add(new("Une fois commencé", "Le retour en arrière n'est plus possible."));
                 }
 
@@ -542,9 +550,13 @@ public sealed class MoveService(MoveDependencies dependencies) : IMoveService
         {
             engine.RunForward(resuming, cancellationToken);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (state.Stage != MoveStage.AwaitingConfirmation)
         {
             return CleanUpAfterCancel(journal, engine, run);
+        }
+        catch (OperationCanceledException)
+        {
+            return Refused(run, "reprise arrêtée, la mise en service de la copie reste à refaire.", ActionOutcome.Cancelled);
         }
         catch (Exception e) when (IsExpected(e))
         {
@@ -859,9 +871,22 @@ public sealed class MoveService(MoveDependencies dependencies) : IMoveService
         return jobs;
     }
 
-    private static MoveJob ToJob(MoveJobState state, bool running)
+    private bool IsSwitchUndone(MoveJobState state)
     {
-        var active = state.Stage != MoveStage.AwaitingConfirmation;
+        try
+        {
+            return state.Stage == MoveStage.AwaitingConfirmation && MoveEngine.IsSwitchUndone(_files, dependencies.KnownFolders, state);
+        }
+        catch (Exception e) when (IsExpected(e))
+        {
+            // Illisible n'est pas défait : les contrôles de chaque action diront pourquoi.
+            return false;
+        }
+    }
+
+    private MoveJob ToJob(MoveJobState state, bool running)
+    {
+        var active = state.Stage != MoveStage.AwaitingConfirmation || IsSwitchUndone(state);
         return new()
         {
             Id = state.Plan.JobId,

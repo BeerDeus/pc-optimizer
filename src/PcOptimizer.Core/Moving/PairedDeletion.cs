@@ -25,9 +25,10 @@ internal sealed record DeletionOutcome(DeletionResult Result, string? Reason = n
 /// <item>aucun fichier existant n'est écrasé ;</item>
 /// <item>un fichier inconnu du manifeste n'est jamais supprimé.</item>
 /// </list>
-/// Cette classe est le SEUL endroit qui supprime un fichier de l'utilisateur, dans un sens (confirmation) comme dans
-/// l'autre (retour). La seule autre suppression concerne un exemplaire resté dans le dossier de copie temporaire du
-/// déplacement, et seulement si l'original est toujours en place (<c>MoveEngine.DiscardPartial</c>).
+/// Cette classe est le SEUL endroit qui supprime un fichier dont le contenu a été validé, dans un sens (confirmation)
+/// comme dans l'autre (retour, annulation). La seule autre suppression, <c>MoveEngine.DiscardFragment</c>, ne concerne que
+/// le dossier temporaire du déplacement : un fragment jamais validé dont l'original n'a pas bougé, ou une copie à refaire
+/// dont l'original, relu à l'instant, contient toujours tout ce qui avait été copié.
 /// </summary>
 internal static class PairedDeletion
 {

@@ -22,7 +22,16 @@ internal sealed class MoveSession
             Guard = new PathGuard(new FakeLocations(), resolver),
             Resolver = resolver,
             Files = Files,
-            Journals = new FaultyJournalStorage(bench.Journals ?? new FileMoveJournalStorage(bench.Disk.JournalDirectory), Faults),
+            Journals = new FaultyJournalStorage(
+                bench.Journals ?? new FileMoveJournalStorage(bench.Disk.JournalDirectory) { BeforeWrite = bench.JournalDisk },
+                Faults,
+                () =>
+                {
+                    if (bench.Disk.JournalFlushesSource)
+                    {
+                        bench.Disk.Flush(@"C:\");
+                    }
+                }),
             KnownFolders = KnownFolders,
             OneDrive = bench.OneDrive,
             Games = bench.Games,
@@ -69,7 +78,7 @@ internal sealed class MoveBench : IDisposable
     private readonly Dictionary<string, string> _originals = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _strangers = new(StringComparer.Ordinal);
 
-    public PortableDisk Disk { get; } = new();
+    public PortableDisk Disk { get; private init; } = new();
 
     public FakeOneDrive OneDrive { get; } = new();
 
@@ -80,6 +89,9 @@ internal sealed class MoveBench : IDisposable
     public FakeUsers Users { get; } = new();
 
     public FakeHistory History { get; } = new();
+
+    /// <summary>Appelé avant chaque écriture physique d'une ligne de journal, pour simuler un disque système plein.</summary>
+    public Action? JournalDisk { get; set; }
 
     /// <summary><c>null</c> = vrais fichiers journaux.</summary>
     public IMoveJournalStorage? Journals { get; private init; }
@@ -93,9 +105,9 @@ internal sealed class MoveBench : IDisposable
 
     public IReadOnlyDictionary<string, string> Originals => _originals;
 
-    public static MoveBench Create(string scenario, bool small = false)
+    public static MoveBench Create(string scenario, bool small = false, PortableDisk? disk = null)
     {
-        var bench = new MoveBench { Journals = small ? new MemoryJournalStorage() : null };
+        var bench = new MoveBench { Journals = small ? new MemoryJournalStorage() : null, Disk = disk ?? new() };
         foreach (var (id, name) in FakeKnownFolders.Names)
         {
             bench.Disk.KnownFolders[id] = @"C:\Users\Zoé\" + name;
@@ -243,7 +255,7 @@ internal sealed class MoveBench : IDisposable
     }
 
     public void AssertNoTemporary() =>
-        Assert.DoesNotContain(Disk.AllFolders(), f => f.Contains(".pcopt-", StringComparison.Ordinal));
+        Assert.DoesNotContain(Disk.AllFolders().Concat(Disk.AllFiles().Keys), f => f.Contains(".pcopt-", StringComparison.Ordinal));
 
     public void Dispose() => Disk.Dispose();
 

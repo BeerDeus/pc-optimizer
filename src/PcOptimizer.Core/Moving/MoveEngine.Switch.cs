@@ -22,6 +22,35 @@ internal sealed partial class MoveEngine
         }
     }
 
+    /// <summary>
+    /// La bascule est notée faite, mais le disque dit le contraire : dernières écritures perdues dans une coupure de courant,
+    /// ou lien retiré. La refaire est sans risque, chaque étape regarde d'abord ce qui existe.
+    /// </summary>
+    public static bool IsSwitchUndone(IMoveFileSystem files, IKnownFolderService knownFolders, MoveJobState state)
+    {
+        if (files.Find(state.DestinationPath) is null && files.Find(state.PayloadPath) is not null)
+        {
+            return true;
+        }
+
+        if (state.KnownFolderPrevious is { } previous && state.KnownFolderNew is { } moved)
+        {
+            var current = knownFolders.GetPath(state.Plan.Request.KnownFolder!.Value);
+            return WindowsPath.AreEqual(current, previous) && !WindowsPath.AreEqual(current, moved);
+        }
+
+        if (!state.OriginalRenameStarted)
+        {
+            return false;
+        }
+
+        // Original revenu à sa place, ou mis de côté sans lien pour le remplacer.
+        var source = files.Find(state.Plan.SourcePath);
+        return files.Find(state.OriginalAsidePath) is null
+            ? source is { IsPlainDirectory: true }
+            : source is null || (source.IsPlainDirectory && files.List(state.Plan.SourcePath).Count == 0);
+    }
+
     /// <summary>Vrai si la copie est déjà en service, donc peut-être déjà modifiée par l'utilisateur.</summary>
     private bool IsSwitched() => Plan.Request.Kind == MoveKind.KnownFolder
         ? State.KnownFolderNew is { } moved
@@ -36,7 +65,7 @@ internal sealed partial class MoveEngine
         if (!Compare(Plan.SourcePath, CancellationToken.None).IsEmpty)
         {
             throw new MoveFailedException(
-                "Des fichiers d'origine ont changé depuis la copie. Annulez ce déplacement, puis recommencez : rien n'est perdu.");
+                "Des fichiers d'origine ont changé depuis la copie. Annulez ce déplacement, puis recommencez : les copies différentes de leur original seront gardées.");
         }
     }
 
@@ -129,6 +158,7 @@ internal sealed partial class MoveEngine
             throw new MoveFailedException("Le lien vers le nouvel emplacement n'a pas pu être vérifié.");
         }
 
+        Seal(State.OriginalAsidePath + ".fin", deleteAfter: true);
         journal.Write(new(MoveEvent.LinkDone));
     }
 
