@@ -1,0 +1,6 @@
+<Window x:Class="PcOptimizer.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="PC Optimizer" Width="1100" Height="720">
+  <TextBlock Text="PC Optimizer" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="28" />
+</Window>

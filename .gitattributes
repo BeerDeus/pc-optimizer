@@ -1,0 +1,6 @@
+* text=auto
+*.cs text
+*.xaml text
+*.md text
+*.png binary
+*.ico binary

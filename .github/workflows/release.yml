@@ -1,0 +1,57 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    name: Publier la Release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: PCOptimizer
+          path: publish
+
+      - name: Création de la Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)
+          if [ "v$version" != "$TAG" ]; then
+            echo "Le tag $TAG ne correspond pas à la version $version du projet." >&2
+            exit 1
+          fi
+          cd publish
+          sha256sum --check PCOptimizer.exe.sha256
+          hash=$(cut -d' ' -f1 PCOptimizer.exe.sha256)
+          cat > notes.md <<NOTES
+          Télécharge **PCOptimizer.exe** et lance-le : rien à installer. Windows 10 ou 11, 64 bits.
+
+          **SHA-256** : \`$hash\`
+
+          Pour vérifier le fichier dans PowerShell : \`Get-FileHash .\PCOptimizer.exe\`
+
+          L'exécutable n'est pas signé : Windows SmartScreen peut afficher « Windows a protégé votre ordinateur ».
+          Vérifie d'abord l'empreinte, puis choisis « Informations complémentaires » et « Exécuter quand même ».
+          NOTES
+          sed -i 's/^          //' notes.md
+          options=()
+          # 0.x et suffixes (-beta…) : pré-version.
+          case "$TAG" in v0.*|*-*) options+=(--prerelease) ;; esac
+          gh release create "$TAG" PCOptimizer.exe PCOptimizer.exe.sha256 \
+            --repo "$GITHUB_REPOSITORY" --title "PC Optimizer $TAG" --notes-file notes.md "${options[@]}"
