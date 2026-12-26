@@ -120,10 +120,13 @@ public class ElevatedSessionTests
         Assert.Contains("avant de commencer", responses[2].Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task Un_travailleur_muet_n_est_pas_attendu_indefiniment()
+    /// <summary>Tampon nul : sous Windows, l'envoi lui-même reste alors bloqué tant que personne ne lit.</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(65536)]
+    public async Task Un_travailleur_muet_n_est_pas_attendu_indefiniment(int buffer)
     {
-        await using var pipe = await Pipe.CreateAsync();
+        await using var pipe = await Pipe.CreateAsync(buffer);
         var responses = await ElevatedClientSession
             .RunAsync(pipe.Application, [CleanTemp], null, new() { Silence = TimeSpan.FromMilliseconds(200) }, default)
             .WaitAsync(TimeSpan.FromSeconds(30));
@@ -277,10 +280,10 @@ public class ElevatedSessionTests
 
         public required NamedPipeClientStream Worker { get; init; }
 
-        public static async Task<Pipe> CreateAsync()
+        public static async Task<Pipe> CreateAsync(int buffer = 65536)
         {
             var name = "pcopt-tests-" + Guid.NewGuid().ToString("N");
-            var server = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+            var server = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous, buffer, buffer);
             var client = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous);
             var connection = server.WaitForConnectionAsync();
             await client.ConnectAsync(10_000);

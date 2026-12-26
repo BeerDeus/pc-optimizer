@@ -41,7 +41,7 @@ public static class ElevatedClientSession
         using var registration = cancellationToken.Register(() => cancelRequested.TrySetResult());
         try
         {
-            await SendAsync(stream, new BatchMessage(ElevatedProtocol.Version, requests), closing.Token).ConfigureAwait(false);
+            await SendAsync(stream, new BatchMessage(ElevatedProtocol.Version, requests), limits.Silence, closing.Token).ConfigureAwait(false);
             await ReceiveAsync(stream, state, progress, limits, cancelRequested.Task, closing.Token).ConfigureAwait(false);
         }
         catch (Exception e) when (e is IOException or ObjectDisposedException or OperationCanceledException)
@@ -88,7 +88,7 @@ public static class ElevatedClientSession
                 if (first == cancelRequested && grace is null)
                 {
                     grace = Task.Delay(limits.CancellationGrace, closing);
-                    await SendAsync(stream, new CancelMessage(), closing).ConfigureAwait(false);
+                    await SendAsync(stream, new CancelMessage(), limits.CancellationGrace, closing).ConfigureAwait(false);
                 }
             }
 
@@ -110,10 +110,13 @@ public static class ElevatedClientSession
         }
     }
 
-    private static async Task SendAsync(Stream stream, ClientMessage message, CancellationToken cancellationToken)
+    /// <summary>Sous Windows, l'écriture dans un tube attend que l'autre côté lise : sans délai, un processus figé bloquerait l'application.</summary>
+    private static async Task SendAsync(Stream stream, ClientMessage message, TimeSpan timeout, CancellationToken cancellationToken)
     {
-        await stream.WriteAsync(ElevatedProtocol.Encode(message, ElevatedProtocol.MaxClientMessage), cancellationToken).ConfigureAwait(false);
-        await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(timeout);
+        await stream.WriteAsync(ElevatedProtocol.Encode(message, ElevatedProtocol.MaxClientMessage), deadline.Token).ConfigureAwait(false);
+        await stream.FlushAsync(deadline.Token).ConfigureAwait(false);
     }
 
     private sealed class State(int count)
