@@ -34,8 +34,8 @@ public sealed partial class SettingsViewModel : ScreenViewModel
         ShowsRestorePointSetting = features.Has(ScreenId.Cleanup) || features.Has(ScreenId.Startup);
 
         // Une valeur modifiée à la main dans le fichier reste proposée au lieu d'être remplacée en silence.
-        OldFileChoices = [.. Months.Append(settings.Current.OldFileMonths).Distinct().Order().Select(m => new Choice<int>(m, MonthsLabel(m)))];
-        LargeFileChoices = [.. Megabytes.Append(settings.Current.LargeFileMegabytes).Distinct().Order().Select(m => new Choice<int>(m, Format.Size(m * 1024L * 1024)))];
+        OldFileChoices = [.. Months.Append(settings.Current.OldFileMonths).Where(m => m is >= SettingsLimits.MinOldFileMonths and <= SettingsLimits.MaxOldFileMonths).Distinct().Order().Select(m => new Choice<int>(m, MonthsLabel(m)))];
+        LargeFileChoices = [.. Megabytes.Append(settings.Current.LargeFileMegabytes).Where(m => m is >= SettingsLimits.MinLargeFileMegabytes and <= SettingsLimits.MaxLargeFileMegabytes).Distinct().Order().Select(m => new Choice<int>(m, Format.Size(m * 1024L * 1024)))];
     }
 
     public override string Title => "Paramètres";
@@ -124,7 +124,7 @@ public sealed partial class SettingsViewModel : ScreenViewModel
         }
     }
 
-    private static string MonthsLabel(int months) => months switch
+    internal static string MonthsLabel(int months) => months switch
     {
         12 => "1 an",
         > 12 when months % 12 == 0 => $"{months / 12} ans",

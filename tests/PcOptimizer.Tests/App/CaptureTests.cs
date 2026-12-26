@@ -48,6 +48,18 @@ public class CaptureTests
             Setup: s => s.ElevatedStatus = ElevatedStatus.Declined),
         ["20-parametres"] = new(FakePcs.Healthy, Show(ScreenId.Settings)),
         ["21-parametres-complets"] = new(FakePcs.Healthy, Show(ScreenId.Settings), AllScreens: true),
+        ["60-espace-vide"] = new(FakePcs.SlowAndFull, Show(ScreenId.DiskSpace)),
+        ["61-espace-en-cours"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.DiskSpace), StartAnalysisAsync), Pending: true),
+        ["62-espace-carte"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.DiskSpace), AnalyzeAsync, SelectLargestTileAsync), AllScreens: true),
+        ["63-espace-liste"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.DiskSpace), AnalyzeAsync, OpenLargestFolderAsListAsync, SelectTab(1)), AllScreens: true),
+        ["64-espace-anciens"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.DiskSpace), AnalyzeAsync, SelectTab(2)), AllScreens: true),
+        ["65-espace-doublons"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.DiskSpace), AnalyzeAsync, FindDuplicatesAsync, SelectTab(3)), AllScreens: true),
+        ["66-espace-fenetre-minimale"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.DiskSpace), AnalyzeAsync, SelectLargestTileAsync), 880, 600, 2, AllScreens: true),
+        ["70-nettoyage-vide"] = new(FakePcs.SlowAndFull, Show(ScreenId.Cleanup)),
+        ["71-nettoyage-en-cours"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.Cleanup), StartAnalysisAsync), Pending: true),
+        ["72-nettoyage-selection"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.Cleanup), AnalyzeAsync), AllScreens: true),
+        ["73-nettoyage-mesure-administrateur"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.Cleanup), AnalyzeAsync, MeasureAsync, ExpandAllAsync), AllScreens: true),
+        ["74-nettoyage-fenetre-minimale"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.Cleanup), AnalyzeAsync), 880, 600, 2, AllScreens: true),
         ["30-recapitulatif-reversible"] = new(FakePcs.Healthy, c => OpenRecapAsync(c, Recaps.Reversible)),
         ["31-recapitulatif-irreversible"] = new(FakePcs.Healthy, c => OpenRecapAsync(c, Recaps.Irreversible)),
         ["32-recapitulatif-bloque"] = new(FakePcs.FailingDisk, c => OpenRecapAsync(c, Recaps.Blocked)),
@@ -123,6 +135,8 @@ public class CaptureTests
         var services = new FakeServices(scene.Pc)
         {
             CollectGate = scene.Pending ? new TaskCompletionSource() : null,
+            Cleanup = { Gate = scene.Pending ? new TaskCompletionSource() : null },
+            ScanGate = scene.Pending ? new TaskCompletionSource() : null,
             Initial = new AppSettings { ReduceMotion = true, Theme = theme == EffectiveTheme.Dark ? AppTheme.Dark : AppTheme.Light },
         };
         scene.Setup?.Invoke(services);
@@ -214,6 +228,40 @@ public class CaptureTests
         await WaitUntilAsync(() => context.Shell.Operation.PercentText is not null);
     }
 
+    private static async Task MeasureAsync(Context context)
+    {
+        var screen = (CleanupViewModel)context.Shell.CurrentScreen!;
+        await screen.MeasureCommand.ExecuteAsync(null);
+        screen.SelectRecommendedCommand.Execute(null);
+        await WpfHost.IdleAsync();
+    }
+
+    private static Task SelectLargestTileAsync(Context context)
+    {
+        var map = Descendants<Treemap>(context.Window).Single();
+        map.SelectedTile = map.Tiles[0];
+        return WpfHost.IdleAsync();
+    }
+
+    private static Task OpenLargestFolderAsListAsync(Context context)
+    {
+        var screen = (DiskSpaceViewModel)context.Shell.CurrentScreen!;
+        screen.ToggleViewCommand.Execute(null);
+        screen.OpenFolderCommand.Execute(screen.Contents[0].Folder);
+        screen.OpenFolderCommand.Execute(screen.Contents[0].Folder);
+        screen.SelectedContent = screen.Contents[1];
+        return WpfHost.IdleAsync();
+    }
+
+    private static Task FindDuplicatesAsync(Context context) =>
+        ((DiskSpaceViewModel)context.Shell.CurrentScreen!).FindDuplicatesCommand.ExecuteAsync(null);
+
+    private static Func<Context, Task> SelectTab(int index) => async context =>
+    {
+        Descendants<TabControl>(context.Window).Single().SelectedIndex = index;
+        await WpfHost.IdleAsync();
+    };
+
     private static async Task DeclineElevationAsync(Context context)
     {
         await ((DiagnosticViewModel)context.Shell.CurrentScreen!).ReadMoreCommand.ExecuteAsync(null);
@@ -253,6 +301,9 @@ public class CaptureTests
         await OpenRecapAsync(context, Recaps.Failing);
         await context.Shell.Dialog!.ConfirmCommand.ExecuteAsync(null);
     }
+
+    private static ScrollViewer? Page(DependencyObject root) =>
+        Descendants<ScrollViewer>(root).FirstOrDefault(s => s.Style == Application.Current.FindResource("ScrollViewer.Page") && s.IsVisible);
 
     private static async Task WaitUntilAsync(Func<bool> condition)
     {
@@ -310,18 +361,19 @@ public class CaptureTests
                 return;
             }
 
-            var hidden = Descendants<ScrollViewer>(window).Max(s => s.ScrollableHeight);
+            var hidden = Page(window)?.ScrollableHeight ?? 0;
             if (hidden < 1)
             {
                 return;
             }
 
+            // Seule la page grandit : une liste garde sa hauteur et son propre défilement.
             // Les parties repliées ou virtualisées n'apparaissent qu'une fois la place disponible.
             for (var i = 0; i < 6 && hidden >= 1; i++)
             {
                 root.Height = Math.Min(MaxHeight, root.Height + Math.Ceiling(hidden));
                 await WpfHost.IdleAsync();
-                hidden = Descendants<ScrollViewer>(window).Max(s => s.ScrollableHeight);
+                hidden = Page(window)?.ScrollableHeight ?? 0;
             }
 
             Assert.True(hidden < 1, "La version longue ne montre pas toute la page.");
@@ -331,6 +383,8 @@ public class CaptureTests
         public void Dispose()
         {
             services.CollectGate?.TrySetResult();
+            services.Cleanup.Gate?.TrySetResult();
+            services.ScanGate?.TrySetResult();
             Release.TrySetResult();
             theme.Dispose();
             window.DataContext = null;

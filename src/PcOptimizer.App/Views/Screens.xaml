@@ -11,4 +11,10 @@
   <DataTemplate DataType="{x:Type vm:SettingsViewModel}">
     <views:SettingsView />
   </DataTemplate>
+  <DataTemplate DataType="{x:Type vm:DiskSpaceViewModel}">
+    <views:DiskSpaceView />
+  </DataTemplate>
+  <DataTemplate DataType="{x:Type vm:CleanupViewModel}">
+    <views:CleanupView />
+  </DataTemplate>
 </ResourceDictionary>

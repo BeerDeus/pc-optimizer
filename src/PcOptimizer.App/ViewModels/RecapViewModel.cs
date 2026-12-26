@@ -54,7 +54,8 @@ public sealed class RecapRequest
 public interface IDialogService
 {
     /// <summary>Montre le récapitulatif puis le résultat. <c>null</c> si l'utilisateur renonce ou si l'action échoue.</summary>
-    Task<ExecutionReport?> ShowRecapAsync(RecapRequest request);
+    /// <param name="started">Appelé quand l'utilisateur confirme : à partir de là, l'état affiché par l'écran peut avoir changé.</param>
+    Task<ExecutionReport?> ShowRecapAsync(RecapRequest request, Action? started = null);
 }
 
 public enum RecapStage
@@ -69,12 +70,14 @@ public enum RecapStage
 public sealed partial class RecapViewModel : ObservableObject
 {
     private readonly ILocalLog _log;
+    private readonly Action? _started;
     private readonly TaskCompletionSource<ExecutionReport?> _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private RecapRequest _request;
     private bool _createRestorePoint;
 
-    public RecapViewModel(RecapRequest request, ILocalLog log)
+    public RecapViewModel(RecapRequest request, ILocalLog log, Action? started = null)
     {
+        _started = started;
         ArgumentNullException.ThrowIfNull(request);
         _request = request;
         _createRestorePoint = request.CreateRestorePoint;
@@ -151,6 +154,7 @@ public sealed partial class RecapViewModel : ObservableObject
     private async Task ConfirmAsync()
     {
         Stage = RecapStage.Running;
+        _started?.Invoke();
         var result = await Operation.RunAsync(Recap.Title, async (progress, token) => Report = await _request.Execute(progress, token));
         OnPropertyChanged(nameof(FreedText));
         switch (result.Status)
