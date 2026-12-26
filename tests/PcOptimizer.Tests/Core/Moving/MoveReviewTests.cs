@@ -67,6 +67,27 @@ public class MoveReviewTests
     }
 
     [Theory]
+    [InlineData("dossier", false)]
+    [InlineData("dossier", true)]
+    [InlineData("fichier", false)]
+    [InlineData("fichier", true)]
+    public async Task B1_copie_pas_encore_validee_mais_original_altere(string scenario, bool resume)
+    {
+        // Coupure entre la fin de la copie et sa validation : l'exemplaire est complet, mais rien ne le dit.
+        using var bench = MoveBench.Create(scenario);
+        await CrashAfterAsync(bench, scenario == "fichier" ? "\\contenu" : "\\Sous\\rapport.txt", "copie");
+        var content = bench.Disk.ReadText(bench.Source + Suffix(scenario));
+        bench.Disk.AddFile(bench.Source + Suffix(scenario), string.Empty);
+
+        var session = bench.Start();
+        var id = (await session.OnlyJobAsync()).Id;
+        var report = resume ? await session.ResumeAsync(id) : await session.RollbackAsync(id);
+        Assert.Equal(ActionOutcome.Partial, report.Outcome);
+        Assert.Contains(report.Issues, i => i.Reason.Contains("peut-être incomplèt", StringComparison.Ordinal) || i.Reason.Contains("peut-être incomplet", StringComparison.Ordinal));
+        Assert.Contains(bench.Disk.AllFiles(), f => f.Key.StartsWith(@"D:\", StringComparison.Ordinal) && f.Value == content);
+    }
+
+    [Theory]
     [MemberData(nameof(Scenarios))]
     public async Task I1_disque_cible_debranche_a_chaque_ecriture_du_retour(string scenario)
     {
@@ -86,6 +107,7 @@ public class MoveReviewTests
                 Unplug(session, bench, 'D', n, after);
                 var report = await session.RollbackAsync((await session.OnlyJobAsync()).Id);
                 AssertHonest(report, bench, 'D');
+                AssertNoFalseFinding(session, n);
                 bench.Disk.Volumes['D'] = volume;
                 bench.AssertNothingLost();
                 if (report.Outcome == ActionOutcome.Succeeded)
@@ -116,6 +138,7 @@ public class MoveReviewTests
                 Unplug(session, bench, 'C', n, after);
                 var report = await session.FinalizeAsync((await session.OnlyJobAsync()).Id);
                 AssertHonest(report, bench, 'C');
+                AssertNoFalseFinding(session, n);
                 bench.Disk.Volumes['C'] = volume;
                 bench.AssertNothingLost();
                 if (report.Outcome == ActionOutcome.Succeeded)
@@ -536,12 +559,12 @@ public class MoveReviewTests
         return session;
     }
 
-    private static async Task CrashAfterAsync(MoveBench bench, string operation)
+    private static async Task CrashAfterAsync(MoveBench bench, string operation, string prefix = "")
     {
         var faults = new FaultInjector();
         faults.AfterEffect = (_, name) =>
         {
-            if (name == operation)
+            if (name.StartsWith(prefix, StringComparison.Ordinal) && name.EndsWith(operation, StringComparison.Ordinal))
             {
                 faults.Kill();
             }
@@ -568,6 +591,10 @@ public class MoveReviewTests
             session.Faults.Before = Remove;
         }
     }
+
+    /// <summary>Disque débranché, « différent » ou « absent » ne veut plus rien dire : rien ne doit être noté sur un fichier.</summary>
+    private static void AssertNoFalseFinding(MoveSession session, int unplugged) =>
+        Assert.DoesNotContain(session.Faults.Log.Skip(unplugged), l => l is "journal CopyKept" or "journal OriginalKept");
 
     /// <summary>Disque absent à la fin : un succès complet n'est possible que si tout était déjà fait.</summary>
     private static void AssertHonest(ExecutionReport report, MoveBench bench, char drive)
