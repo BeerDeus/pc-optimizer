@@ -9,7 +9,6 @@
         <ColumnDefinition Width="*" MaxWidth="1080" />
       </Grid.ColumnDefinitions>
       <StackPanel>
-        <c:Notice Message="{Binding Notice}" Margin="0,0,0,16" />
         <c:Notice Message="{Binding ReadAlert}" Margin="0,0,0,16" />
         <c:EmptyState Icon="History" Title="Aucune action pour l'instant"
                       Text="Chaque nettoyage, déplacement ou changement au démarrage apparaîtra ici avec son résultat, et un bouton pour l'annuler quand c'est possible."
@@ -35,7 +34,7 @@
                               <TextBlock Style="{StaticResource Text.BodyStrong}" Text="{Binding Title}" />
                               <TextBlock Style="{StaticResource Text.Body}" Margin="0,2,0,0" Text="{Binding Summary}" />
                               <Expander Header="Éléments ignorés" Margin="-4,4,0,-8" Visibility="{Binding Issues, Converter={StaticResource VisibleWhen}}">
-                                <ListBox MaxHeight="200" Margin="-12,0,0,8" ItemsSource="{Binding Issues}" ItemTemplate="{StaticResource Recap.Issue}" AutomationProperties.Name="Éléments ignorés" />
+                                <ListBox Style="{StaticResource List.Issues}" MaxHeight="200" Margin="-12,0,0,8" ItemsSource="{Binding Issues}"  AutomationProperties.Name="Éléments ignorés" />
                               </Expander>
                             </StackPanel>
                             <StackPanel Grid.Column="2" Margin="20,0,0,0">

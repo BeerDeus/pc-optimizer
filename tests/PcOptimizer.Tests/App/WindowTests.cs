@@ -149,6 +149,36 @@ public class WindowTests
     });
 
     [Fact]
+    public Task Chaque_ligne_de_liste_se_lit_en_entier() => WithWindowAsync(async (window, shell) =>
+    {
+        foreach (var screen in FeatureSet.Delivered.Screens)
+        {
+            shell.Navigate(screen.Id);
+            await WpfHost.IdleAsync();
+            if (shell.CurrentScreen!.PrimaryAction is { Command: var command } && screen.Id is ScreenId.Diagnostic or ScreenId.DiskSpace)
+            {
+                command.Execute(null);
+                await Wait.UntilAsync(() => !shell.Operation.IsRunning);
+                await WpfHost.IdleAsync();
+            }
+
+            foreach (var tabs in Descendants<TabControl>(window).ToList().DefaultIfEmpty(null))
+            {
+                for (var i = 0; i < (tabs?.Items.Count ?? 1); i++)
+                {
+                    tabs?.SetCurrentValue(System.Windows.Controls.Primitives.Selector.SelectedIndexProperty, i);
+                    await WpfHost.IdleAsync();
+                    foreach (var item in Descendants<ListBoxItem>(window).Where(x => x.IsVisible))
+                    {
+                        var name = System.Windows.Automation.AutomationProperties.GetName(item);
+                        Assert.False(string.IsNullOrWhiteSpace(name) || name.Contains('{', StringComparison.Ordinal), $"{screen.Title} : ligne lue « {name} ».");
+                    }
+                }
+            }
+        }
+    });
+
+    [Fact]
     public Task Un_seul_bouton_principal_par_ecran() => WithWindowAsync(async (window, shell) =>
     {
         var style = Application.Current.FindResource("Button.Primary");

@@ -9,7 +9,6 @@
         <ColumnDefinition Width="*" MaxWidth="1080" />
       </Grid.ColumnDefinitions>
       <StackPanel>
-        <c:Notice Message="{Binding Notice}" Margin="0,0,0,16" />
         <DockPanel Margin="0,0,0,12">
           <Button DockPanel.Dock="Right" c:Ui.Icon="Refresh" Margin="16,0,0,0" Content="Actualiser" Command="{Binding RefreshCommand}" />
           <TextBlock Style="{StaticResource Text.BodyStrong}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" c:Ui.LiveText="{Binding Summary}" />

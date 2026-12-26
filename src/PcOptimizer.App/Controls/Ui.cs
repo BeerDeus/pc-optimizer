@@ -22,8 +22,8 @@ public static class Ui
         "LiveText", typeof(string), typeof(Ui), new PropertyMetadata(null, OnLiveTextChanged));
 
     /// <summary>
-    /// Laisse la molette faire défiler la page quand la souris survole une liste intégrée à celle-ci :
-    /// sans cela, la liste absorbe la molette même si elle n'a rien à faire défiler.
+    /// Rend la molette à la page quand la liste survolée n'a plus rien à faire défiler dans ce sens :
+    /// sans cela, la liste l'absorbe et la page semble bloquée.
     /// </summary>
     public static readonly DependencyProperty PassWheelToParentProperty = DependencyProperty.RegisterAttached(
         "PassWheelToParent", typeof(bool), typeof(Ui), new PropertyMetadata(false, OnPassWheelToParentChanged));
@@ -102,9 +102,22 @@ public static class Ui
         }
     }
 
+    private static bool CanScroll(DependencyObject element, int delta)
+    {
+        var scroller = element as ScrollViewer;
+        for (var current = element; scroller is null && VisualTreeHelper.GetChildrenCount(current) > 0;)
+        {
+            current = VisualTreeHelper.GetChild(current, 0);
+            scroller = current as ScrollViewer;
+        }
+
+        return scroller is { ScrollableHeight: > 0 }
+            && (delta > 0 ? scroller.VerticalOffset > 0 : scroller.VerticalOffset < scroller.ScrollableHeight);
+    }
+
     private static void PassWheel(object sender, MouseWheelEventArgs e)
     {
-        if (!e.Handled && sender is FrameworkElement { Parent: var logical } element
+        if (!e.Handled && sender is FrameworkElement { Parent: var logical } element && !CanScroll(element, e.Delta)
             && (logical ?? VisualTreeHelper.GetParent(element)) is UIElement parent)
         {
             e.Handled = true;

@@ -35,7 +35,7 @@ public class DiskSpaceViewModelTests
         Assert.Equal((465 - 18) * Go, _services.LastScan!.VolumeUsedBytes);
         Assert.Equal(@"C:\", _services.LastScan.Root);
         Assert.True(screen.HasResult);
-        Assert.Contains("Lecture seule", screen.Description, StringComparison.Ordinal);
+        Assert.Contains("en lecture seule", screen.Description, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -52,7 +52,7 @@ public class DiskSpaceViewModelTests
     public async Task L_ecart_avec_windows_est_montre()
     {
         var screen = await ScannedAsync();
-        Assert.Contains("ne sont pas détaillés ici", screen.GapText, StringComparison.Ordinal);
+        Assert.Contains("ne sont pas détaillés", screen.GapText, StringComparison.Ordinal);
         Assert.Contains(screen.Gauge!.Segments, s => s.Label == "Non détaillé");
         Assert.Equal(465 - 18, screen.Gauge.Segments.Sum(s => s.Bytes) / Go, 5d);
         Assert.Contains("seulement en ligne", screen.CloudText, StringComparison.Ordinal);
@@ -97,6 +97,7 @@ public class DiskSpaceViewModelTests
         {
             screen.SelectedContent = screen.Contents.Single(c => c.Name == name);
             Assert.False(screen.MoveChoiceCommand.CanExecute(null), name);
+            Assert.NotNull(screen.MoveChoiceHint);
         }
 
         var session = screen.Contents[0].Folder!.Children[0];

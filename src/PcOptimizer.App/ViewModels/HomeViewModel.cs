@@ -97,6 +97,10 @@ public sealed partial class HomeViewModel : ScreenViewModel
 
     public bool HasActions => Actions.Count > 0;
 
+    /// <summary>« Priorité » contredirait « Votre PC va bien ».</summary>
+    [ObservableProperty]
+    public partial string ActionsTitle { get; private set; } = "À faire en priorité";
+
     /// <summary>Relit les disques à chaque affichage : l'espace libre a pu changer.</summary>
     public override async Task ActivateAsync()
     {
@@ -255,6 +259,7 @@ public sealed partial class HomeViewModel : ScreenViewModel
         IsAnalyzed = true;
         Headline = latest.Verdict.Headline;
         Summary = latest.Verdict.Summary;
+        ActionsTitle = latest.Verdict.State == OverallState.Good ? "Si vous avez un moment" : "À faire en priorité";
         Actions =
         [
             .. _priorities.GetActions(latest.Snapshot, latest.Verdict)

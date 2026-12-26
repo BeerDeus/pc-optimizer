@@ -52,7 +52,7 @@ public class StartupViewModelTests
     [Fact]
     public async Task Une_entree_protegee_est_grisee_avec_sa_raison()
     {
-        var item = Item(await ActivatedAsync(), "SecurityHealthSystray");
+        var item = Item(await ActivatedAsync(), "Sécurité Windows");
         Assert.False(item.CanChange);
         Assert.Contains("sécurité de Windows", item.ProtectedReason, StringComparison.Ordinal);
         Assert.Null(item.Warning);

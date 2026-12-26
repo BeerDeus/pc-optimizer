@@ -59,6 +59,8 @@
     <Setter Property="Height" Value="14" />
     <Setter Property="Rail" Value="{DynamicResource Brush.Raised}" />
     <Setter Property="UsedBrush" Value="{DynamicResource Brush.Accent}" />
+    <Setter Property="Outline" Value="{DynamicResource Brush.ControlBorder}" />
+    <Setter Property="Separator" Value="{DynamicResource Brush.Separator}" />
     <Style.Triggers>
       <Trigger Property="Level" Value="Low">
         <Setter Property="UsedBrush" Value="{DynamicResource Brush.RiskMedium}" />
@@ -87,7 +89,7 @@
             </Grid.ColumnDefinitions>
             <StackPanel VerticalAlignment="Center">
               <DockPanel Margin="0,0,0,8">
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Bottom"
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"
                             Visibility="{Binding LevelText, Converter={StaticResource VisibleWhen}}">
                   <c:Icon x:Name="LevelIcon" Kind="Attention" Size="16" Margin="12,0,4,0" VerticalAlignment="Center"
                           Foreground="{DynamicResource Brush.RiskMedium}" />
@@ -384,6 +386,24 @@
     </StackPanel>
   </DataTemplate>
 
+  <Style x:Key="List.Issues" TargetType="ListBox" BasedOn="{StaticResource {x:Type ListBox}}">
+    <Setter Property="ItemTemplate" Value="{StaticResource Recap.Issue}" />
+    <Setter Property="ItemContainerStyle">
+      <Setter.Value>
+        <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+          <Setter Property="AutomationProperties.Name">
+            <Setter.Value>
+              <MultiBinding StringFormat="{}{0}. {1}">
+                <Binding Path="Item" />
+                <Binding Path="Reason" />
+              </MultiBinding>
+            </Setter.Value>
+          </Setter>
+        </Style>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
   <Style TargetType="c:RecapDialog">
     <Setter Property="Template">
       <Setter.Value>
@@ -487,7 +507,7 @@
                       </Border>
                       <StackPanel Visibility="{Binding Report.Issues, Converter={StaticResource VisibleWhen}, FallbackValue=Collapsed}" Margin="0,8,0,0">
                         <TextBlock Style="{StaticResource Text.BodyStrong}" Text="Éléments ignorés" Margin="0,0,0,8" />
-                        <ListBox ItemsSource="{Binding Report.Issues}" ItemTemplate="{StaticResource Recap.Issue}" MaxHeight="220"
+                        <ListBox Style="{StaticResource List.Issues}" ItemsSource="{Binding Report.Issues}"  MaxHeight="220"
                                  AutomationProperties.Name="Éléments ignorés" />
                       </StackPanel>
                     </StackPanel>

@@ -89,6 +89,8 @@ public sealed record MoveJobRow(
 public sealed record KnownFolderRow(KnownFolder Folder, string? Note)
 {
     public bool CanChoose => Folder.BlockedReason is null;
+
+    public string AccessibleName => Note is null ? $"{Folder.DisplayName}, {Folder.CurrentPath}" : $"{Folder.DisplayName}, {Folder.CurrentPath}, {Note}";
 }
 
 public sealed record NoticeLine(string Text, bool IsBlocking);
@@ -96,6 +98,8 @@ public sealed record NoticeLine(string Text, bool IsBlocking);
 public sealed record MoveTargetRow(MoveTarget Target, string Name, string Space, string Kind, IReadOnlyList<NoticeLine> Notices)
 {
     public bool CanChoose => !Target.IsBlocked;
+
+    public string AccessibleName => string.Join(", ", Notices.Select(n => n.Text).Prepend(Space).Prepend(Name));
 }
 
 public sealed record GameRow(string Name, string Size, string Launcher, string Location, bool IsOnSystemDrive);

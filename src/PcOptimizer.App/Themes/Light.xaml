@@ -28,4 +28,10 @@
   <SolidColorBrush x:Key="Brush.Tree6" Color="#D3CBE0" />
   <!-- Contour des bandeaux et pastilles : visible seulement en contraste élevé, où leur fond doux disparaît. -->
   <SolidColorBrush x:Key="Brush.SoftBorder" Color="Transparent" />
+  <!-- Limite entre deux parts d'une jauge ou d'une carte, et contour de la sélection en contraste élevé. -->
+  <SolidColorBrush x:Key="Brush.Separator" Color="#FFFFFF" />
+  <SolidColorBrush x:Key="Brush.SelectionBorder" Color="Transparent" />
+  <!-- Contrôle inactif : en contraste élevé, seule cette couleur le distingue d'un contrôle actif. -->
+  <SolidColorBrush x:Key="Brush.DisabledText" Color="#52605B" />
+  <SolidColorBrush x:Key="Brush.DisabledBorder" Color="#DCE3E0" />
 </ResourceDictionary>

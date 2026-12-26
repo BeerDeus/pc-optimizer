@@ -42,6 +42,7 @@ public class CaptureTests
         ["12-diagnostic-disque-lent"] = new(FakePcs.SlowAndFull, Then(AnalyzeAsync, Show(ScreenId.Diagnostic))),
         ["13-diagnostic-pc-sain"] = new(FakePcs.Healthy, Then(AnalyzeAsync, Show(ScreenId.Diagnostic))),
         ["14-diagnostic-disque-en-panne"] = new(FakePcs.FailingDisk, Then(AnalyzeAsync, Show(ScreenId.Diagnostic), ExpandAllAsync)),
+        ["09-accueil-petit-ecran"] = new(FakePcs.FailingDisk, Width: 960, Height: 490, Scale: 2),
         ["15-diagnostic-fenetre-minimale"] = new(FakePcs.SlowAndFull, Then(AnalyzeAsync, Show(ScreenId.Diagnostic)), 880, 600, 2),
         ["16-diagnostic-accord-refuse"] = new(
             FakePcs.SlowAndFull,
@@ -51,9 +52,10 @@ public class CaptureTests
         ["60-espace-vide"] = new(FakePcs.SlowAndFull, Show(ScreenId.DiskSpace)),
         ["61-espace-en-cours"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.DiskSpace), StartAnalysisAsync), Pending: true),
         ["62-espace-carte"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.DiskSpace), AnalyzeAsync, SelectLargestTileAsync)),
-        ["63-espace-liste"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.DiskSpace), AnalyzeAsync, OpenLargestFolderAsListAsync, SelectTab(1))),
-        ["64-espace-anciens"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.DiskSpace), AnalyzeAsync, SelectTab(2))),
-        ["65-espace-doublons"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.DiskSpace), AnalyzeAsync, FindDuplicatesAsync, SelectTab(3))),
+        ["63-espace-liste"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.DiskSpace), AnalyzeAsync, OpenLargestFolderAsListAsync)),
+        ["67-espace-dossiers"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.DiskSpace), AnalyzeAsync, SelectTab(1), SelectWindowsRowAsync)),
+        ["64-espace-anciens"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.DiskSpace), AnalyzeAsync, SelectTab(3))),
+        ["65-espace-doublons"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.DiskSpace), AnalyzeAsync, FindDuplicatesAsync, SelectTab(4))),
         ["66-espace-fenetre-minimale"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.DiskSpace), AnalyzeAsync, SelectLargestTileAsync), 880, 600, 2),
         ["70-nettoyage-vide"] = new(FakePcs.SlowAndFull, Show(ScreenId.Cleanup)),
         ["71-nettoyage-en-cours"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.Cleanup), StartAnalysisAsync), Pending: true, Setup: HoldCleanup),
@@ -118,8 +120,21 @@ public class CaptureTests
     [Fact]
     public Task Contraste_eleve() => WpfHost.RunAsync(async () =>
     {
-        using var context = await OpenAsync(new Scene(FakePcs.SlowAndFull, Then(AnalyzeAsync, Show(ScreenId.Diagnostic))), EffectiveTheme.HighContrast);
-        await context.SaveAsync("40-diagnostic-contraste-eleve", EffectiveTheme.HighContrast, longVersion: false);
+        // Les couleurs viennent alors de Windows : une seule variante.
+        var scenes = new Dictionary<string, Func<Context, Task>>
+        {
+            ["40-contraste-eleve-diagnostic"] = Then(AnalyzeAsync, Show(ScreenId.Diagnostic)),
+            ["41-contraste-eleve-espace"] = Then(Show(ScreenId.DiskSpace), AnalyzeAsync, SelectLargestTileAsync),
+            ["42-contraste-eleve-espace-liste"] = Then(Show(ScreenId.DiskSpace), AnalyzeAsync, OpenLargestFolderAsListAsync),
+            ["43-contraste-eleve-nettoyage"] = Then(Show(ScreenId.Cleanup), AnalyzeAsync),
+            ["44-contraste-eleve-recapitulatif"] = Then(Show(ScreenId.Cleanup), AnalyzeAsync, MeasureAsync, SelectRiskyAsync, CleanAsync),
+            ["45-contraste-eleve-deplacement"] = Then(Show(ScreenId.Move), ChooseMoveAsync),
+        };
+        foreach (var (name, arrange) in scenes)
+        {
+            using var context = await OpenAsync(new Scene(FakePcs.SlowAndFull, arrange), EffectiveTheme.HighContrast);
+            await context.SaveAsync(name, EffectiveTheme.HighContrast, longVersion: false);
+        }
     });
 
     [Theory]
@@ -310,6 +325,13 @@ public class CaptureTests
         screen.OpenFolderCommand.Execute(screen.Contents[0].Folder);
         screen.SelectedContent = screen.Contents[1];
         return WpfHost.IdleAsync();
+    }
+
+    private static async Task SelectWindowsRowAsync(Context context)
+    {
+        var screen = (DiskSpaceViewModel)context.Shell.CurrentScreen!;
+        screen.SelectedRow = screen.Folders.First(f => !f.CanMove);
+        await WpfHost.IdleAsync();
     }
 
     private static Task FindDuplicatesAsync(Context context) =>

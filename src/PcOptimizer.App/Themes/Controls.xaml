@@ -101,7 +101,9 @@
     <Style.Triggers>
       <Trigger Property="IsEnabled" Value="False">
         <Setter Property="Background" Value="{DynamicResource Brush.Raised}" />
-        <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
+        <Setter Property="Foreground" Value="{DynamicResource Brush.DisabledText}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Brush.DisabledBorder}" />
+        <Setter Property="BorderThickness" Value="1" />
       </Trigger>
     </Style.Triggers>
   </Style>
@@ -115,8 +117,8 @@
     <Style.Triggers>
       <Trigger Property="IsEnabled" Value="False">
         <Setter Property="Background" Value="Transparent" />
-        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
-        <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Brush.DisabledBorder}" />
+        <Setter Property="Foreground" Value="{DynamicResource Brush.DisabledText}" />
       </Trigger>
     </Style.Triggers>
   </Style>
@@ -129,7 +131,7 @@
     <Setter Property="c:Ui.HoverBrush" Value="{DynamicResource Brush.Raised}" />
     <Style.Triggers>
       <Trigger Property="IsEnabled" Value="False">
-        <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
+        <Setter Property="Foreground" Value="{DynamicResource Brush.DisabledText}" />
       </Trigger>
     </Style.Triggers>
   </Style>
@@ -143,8 +145,8 @@
     <Setter Property="c:Ui.HoverBrush" Value="{DynamicResource Brush.RiskHighSoft}" />
     <Style.Triggers>
       <Trigger Property="IsEnabled" Value="False">
-        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
-        <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Brush.DisabledBorder}" />
+        <Setter Property="Foreground" Value="{DynamicResource Brush.DisabledText}" />
       </Trigger>
     </Style.Triggers>
   </Style>
@@ -193,9 +195,9 @@
             </Trigger>
             <Trigger Property="IsEnabled" Value="False">
               <Setter TargetName="Box" Property="Background" Value="{DynamicResource Brush.Raised}" />
-              <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
-              <Setter TargetName="Mark" Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
-              <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
+              <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Brush.DisabledBorder}" />
+              <Setter TargetName="Mark" Property="Foreground" Value="{DynamicResource Brush.DisabledText}" />
+              <Setter Property="Foreground" Value="{DynamicResource Brush.DisabledText}" />
             </Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
@@ -236,9 +238,9 @@
             </Trigger>
             <Trigger Property="IsEnabled" Value="False">
               <Setter TargetName="Track" Property="Background" Value="{DynamicResource Brush.Raised}" />
-              <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+              <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource Brush.DisabledBorder}" />
               <Setter TargetName="Knob" Property="Fill" Value="{DynamicResource Brush.ControlBorder}" />
-              <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
+              <Setter Property="Foreground" Value="{DynamicResource Brush.DisabledText}" />
             </Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
@@ -271,9 +273,9 @@
               <Setter TargetName="Dot" Property="Visibility" Value="Visible" />
             </Trigger>
             <Trigger Property="IsEnabled" Value="False">
-              <Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource Brush.Border}" />
+              <Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource Brush.DisabledBorder}" />
               <Setter TargetName="Dot" Property="Fill" Value="{DynamicResource Brush.ControlBorder}" />
-              <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
+              <Setter Property="Foreground" Value="{DynamicResource Brush.DisabledText}" />
             </Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
@@ -312,8 +314,8 @@
             </Trigger>
             <Trigger Property="IsEnabled" Value="False">
               <Setter TargetName="Shape" Property="Background" Value="{DynamicResource Brush.Raised}" />
-              <Setter TargetName="Shape" Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
-              <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
+              <Setter TargetName="Shape" Property="BorderBrush" Value="{DynamicResource Brush.DisabledBorder}" />
+              <Setter Property="Foreground" Value="{DynamicResource Brush.DisabledText}" />
             </Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
@@ -403,7 +405,7 @@
           </Grid>
           <ControlTemplate.Triggers>
             <Trigger Property="IsEnabled" Value="False">
-              <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
+              <Setter Property="Foreground" Value="{DynamicResource Brush.DisabledText}" />
             </Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
@@ -460,12 +462,12 @@
     <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
     <Setter Property="MinHeight" Value="36" />
-    <Setter Property="Padding" Value="12,8" />
+    <Setter Property="Padding" Value="10,6" />
     <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing.Inside}" />
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="ListBoxItem">
-          <Border x:Name="Shape" CornerRadius="6" Background="Transparent" Padding="{TemplateBinding Padding}">
+          <Border x:Name="Shape" CornerRadius="6" Background="Transparent" BorderThickness="2" BorderBrush="Transparent" Padding="{TemplateBinding Padding}">
             <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" />
           </Border>
           <ControlTemplate.Triggers>
@@ -474,6 +476,7 @@
             </Trigger>
             <Trigger Property="IsSelected" Value="True">
               <Setter TargetName="Shape" Property="Background" Value="{DynamicResource Brush.AccentSoft}" />
+              <Setter TargetName="Shape" Property="BorderBrush" Value="{DynamicResource Brush.SelectionBorder}" />
             </Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
@@ -484,6 +487,7 @@
     <Setter Property="FontFamily" Value="{StaticResource Font.Text}" />
     <Setter Property="FontSize" Value="14" />
     <Setter Property="Background" Value="Transparent" />
+    <Setter Property="c:Ui.PassWheelToParent" Value="True" />
     <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
     <Setter Property="ScrollViewer.CanContentScroll" Value="True" />
     <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True" />
@@ -501,12 +505,13 @@
   </Style>
   <!-- Liste de lecture posée dans une page qui défile : pas de sélection, pas de second défilement. -->
   <Style x:Key="List.Embedded" TargetType="ListBox" BasedOn="{StaticResource {x:Type ListBox}}">
+    <Setter Property="AlternationCount" Value="1000" />
     <Setter Property="IsTabStop" Value="False" />
-    <Setter Property="c:Ui.PassWheelToParent" Value="True" />
     <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Disabled" />
     <Setter Property="ItemContainerStyle">
       <Setter.Value>
         <Style TargetType="ListBoxItem">
+          <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
           <Setter Property="Focusable" Value="False" />
           <Setter Property="HorizontalContentAlignment" Value="Stretch" />
           <Setter Property="Template">
@@ -743,6 +748,8 @@
 
   <!-- Navigation latérale -->
   <Style x:Key="Navigation.Item" TargetType="ListBoxItem">
+    <Setter Property="Padding" Value="14,0,8,0" />
+    <Setter Property="HorizontalContentAlignment" Value="Left" />
     <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
     <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing.Inside}" />
     <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
@@ -754,10 +761,10 @@
         <ControlTemplate TargetType="ListBoxItem">
           <Grid MinHeight="44" Margin="0,1" Background="Transparent">
             <c:HoverFill IsActive="{TemplateBinding IsMouseOver}" Background="{DynamicResource Brush.Raised}" CornerRadius="6" />
-            <Border x:Name="Shape" CornerRadius="6" />
+            <Border x:Name="Shape" CornerRadius="6" BorderThickness="2" BorderBrush="Transparent" />
             <Rectangle x:Name="Mark" Width="3" Height="20" RadiusX="1.5" RadiusY="1.5" HorizontalAlignment="Left"
                        Fill="{DynamicResource Brush.Accent}" Visibility="Hidden" />
-            <ContentPresenter Margin="14,0,8,0" VerticalAlignment="Center" />
+            <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" />
           </Grid>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
@@ -765,6 +772,7 @@
             </Trigger>
             <Trigger Property="IsSelected" Value="True">
               <Setter TargetName="Shape" Property="Background" Value="{DynamicResource Brush.AccentSoft}" />
+              <Setter TargetName="Shape" Property="BorderBrush" Value="{DynamicResource Brush.SelectionBorder}" />
               <Setter TargetName="Mark" Property="Visibility" Value="Visible" />
               <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
               <Setter Property="FontWeight" Value="SemiBold" />

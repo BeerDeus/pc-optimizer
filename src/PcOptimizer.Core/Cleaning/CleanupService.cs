@@ -336,8 +336,8 @@ public sealed class CleanupService : ICleanupService
     {
         var names = string.Join(" et ", open.Select(b => b.Definition.Name));
         return open.Count > 1
-            ? $"{names} sont ouverts, parfois en arrière-plan : fermez-les pour vider leur cache."
-            : $"{names} est ouvert, parfois en arrière-plan : fermez-le pour vider son cache.";
+            ? $"{names} sont ouverts, parfois en arrière-plan : leur cache n'est pas compté et sera laissé en place. Fermez-les pour le vider."
+            : $"{names} est ouvert, parfois en arrière-plan : son cache n'est pas compté et sera laissé en place. Fermez-le pour le vider.";
     }
 
     /// <summary>Une ligne par catégorie ; pour la Corbeille, une par disque.</summary>

@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using PcOptimizer.App.Services;
 using PcOptimizer.Core.Actions;
+using PcOptimizer.Core.Diagnostics;
 using PcOptimizer.Core.Logging;
 using PcOptimizer.Core.Startup;
 
@@ -13,7 +14,7 @@ public sealed class StartupItem(StartupEntry entry, Action<StartupItem> toggle) 
 {
     public StartupEntry Entry { get; } = entry;
 
-    public string Name => Entry.Name;
+    public string Name => DisplayName(Entry);
 
     public string Publisher => string.IsNullOrWhiteSpace(Entry.Publisher) ? "Éditeur inconnu" : Entry.Publisher.Trim();
 
@@ -26,6 +27,14 @@ public sealed class StartupItem(StartupEntry entry, Action<StartupItem> toggle) 
         StartupSource.PackagedApp => "Application du Microsoft Store",
         _ => "Tâche planifiée",
     };
+
+    /// <summary>« SecurityHealthSystray » s'affiche « Sécurité Windows ».</summary>
+    public static string DisplayName(StartupEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        var path = entry.ExecutablePath;
+        return ProgramNames.Find(path?[(path.LastIndexOf('\\') + 1)..]) ?? ProgramNames.Find(entry.Name) ?? entry.Name;
+    }
 
     public string StateText => Entry.IsEnabled ? "Activé" : "Désactivé";
 

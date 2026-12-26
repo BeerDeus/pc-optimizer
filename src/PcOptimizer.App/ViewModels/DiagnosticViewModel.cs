@@ -14,9 +14,16 @@ public sealed record FactRow(string Label, string Value, string? Hint = null);
 
 public sealed record DiskRow(string Name, string Description, string Contents, string HealthText, BadgeTone HealthTone, string? Measures);
 
-public sealed record ProcessRow(string Name, string? Instances, string Cpu, string Memory, string Disk);
+public sealed record ProcessRow(string Name, string? Instances, string Cpu, string Memory, string Disk)
+{
+    /// <summary>Lu par un lecteur d'écran, qui ne voit pas les colonnes.</summary>
+    public string AccessibleName => $"{Name}, processeur : {Cpu}, mémoire : {Memory}, disque : {Disk}";
+}
 
-public sealed record StartupRow(string Name, string Publisher, string State, bool IsEnabled);
+public sealed record StartupRow(string Name, string Publisher, string State, bool IsEnabled)
+{
+    public string AccessibleName => $"{Name}, {Publisher}, {State}";
+}
 
 /// <param name="OpenLabel"><c>null</c> = pas de bouton.</param>
 public sealed record FindingItem(Finding Finding, string? OpenLabel);
@@ -347,7 +354,7 @@ public sealed partial class DiagnosticViewModel : ScreenViewModel
                 .ThenByDescending(p => p.MemoryBytes ?? 0)
                 .Take(MaxProcesses)
                 .Select(p => new ProcessRow(
-                    string.IsNullOrWhiteSpace(p.DisplayName) ? p.Name : p.DisplayName.Trim(),
+                    ProgramNames.Display(p),
                     p.InstanceCount > 1 ? $"{Format.Count(p.InstanceCount)} processus" : null,
                     DiagnosticTexts.Standalone(Format.Percent(p.CpuLoad)),
                     DiagnosticTexts.Standalone(Format.Size(p.MemoryBytes)),
@@ -372,7 +379,7 @@ public sealed partial class DiagnosticViewModel : ScreenViewModel
             .OrderByDescending(e => e.IsEnabled)
             .ThenBy(e => e.Name, StringComparer.Create(French, ignoreCase: true))
             .Select(e => new StartupRow(
-                e.Name,
+                StartupItem.DisplayName(e),
                 string.IsNullOrWhiteSpace(e.Publisher) ? "Éditeur inconnu" : e.Publisher.Trim(),
                 (e.IsEnabled ? "Activé" : "Désactivé") + (e.TargetMissing == true ? ", programme introuvable" : string.Empty),
                 e.IsEnabled))

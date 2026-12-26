@@ -8,11 +8,12 @@
     <Style x:Key="ChoiceItem" TargetType="ListBoxItem">
       <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
       <Setter Property="IsEnabled" Value="{Binding CanChoose}" />
+      <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
       <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing.Inside}" />
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="ListBoxItem">
-            <Border x:Name="Shape" Background="Transparent" CornerRadius="6" Padding="12,10">
+            <Border x:Name="Shape" Background="Transparent" BorderThickness="2" BorderBrush="Transparent" CornerRadius="6" Padding="10,8">
               <Grid>
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="32" />
@@ -31,6 +32,7 @@
               </Trigger>
               <Trigger Property="IsSelected" Value="True">
                 <Setter TargetName="Shape" Property="Background" Value="{DynamicResource Brush.AccentSoft}" />
+                <Setter TargetName="Shape" Property="BorderBrush" Value="{DynamicResource Brush.SelectionBorder}" />
                 <Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource Brush.Accent}" />
                 <Setter TargetName="Dot" Property="Visibility" Value="Visible" />
               </Trigger>
@@ -46,7 +48,6 @@
     <Style x:Key="ChoiceList" TargetType="ListBox" BasedOn="{StaticResource {x:Type ListBox}}">
       <Setter Property="ItemContainerStyle" Value="{StaticResource ChoiceItem}" />
       <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Disabled" />
-      <Setter Property="c:Ui.PassWheelToParent" Value="True" />
     </Style>
     <Style x:Key="ChoiceCard" TargetType="Border" BasedOn="{StaticResource Card}">
       <Setter Property="Padding" Value="12,10" />
@@ -64,7 +65,6 @@
         <ColumnDefinition Width="*" MaxWidth="1080" />
       </Grid.ColumnDefinitions>
       <StackPanel>
-        <c:Notice Message="{Binding Notice}" Margin="0,0,0,16" />
         <c:Notice Message="{Binding JobsAlert}" Margin="0,0,0,16" />
 
         <!-- Déplacements ouverts, toujours en tête -->
@@ -108,7 +108,7 @@
                                 Command="{Binding DataContext.ShowCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding To}" />
                       </WrapPanel>
                       <Expander Header="Fichiers gardés volontairement" Margin="-4,0,0,0" Visibility="{Binding KeptFiles, Converter={StaticResource VisibleWhen}}">
-                        <ListBox MaxHeight="200" ItemsSource="{Binding KeptFiles}" ItemTemplate="{StaticResource Recap.Issue}" AutomationProperties.Name="Fichiers gardés volontairement" />
+                        <ListBox Style="{StaticResource List.Issues}" MaxHeight="200" ItemsSource="{Binding KeptFiles}"  AutomationProperties.Name="Fichiers gardés volontairement" />
                       </Expander>
                     </StackPanel>
                   </Border>
