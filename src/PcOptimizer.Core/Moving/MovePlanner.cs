@@ -524,7 +524,7 @@ internal sealed class MovePlanner(
         }
     }
 
-    private static string Examples(IReadOnlyList<string> items)
+    internal static string Examples(IReadOnlyList<string> items)
     {
         var shown = string.Join(", ", items.Take(MaxListed).Select(i => $"« {i} »"));
         return items.Count > MaxListed ? $"{shown} et {Format.Count(items.Count - MaxListed)} autre(s)." : shown + ".";

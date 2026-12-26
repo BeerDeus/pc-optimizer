@@ -22,6 +22,12 @@ internal sealed partial class MoveEngine
         }
     }
 
+    /// <summary>Vrai si la copie est déjà en service, donc peut-être déjà modifiée par l'utilisateur.</summary>
+    private bool IsSwitched() => Plan.Request.Kind == MoveKind.KnownFolder
+        ? State.KnownFolderNew is { } moved
+            && WindowsPath.AreEqual(UseKnownFolders(k => k.GetPath(Plan.Request.KnownFolder!.Value)), moved)
+        : Plan.Request.LeaveLink && files.Find(Plan.SourcePath) is { } entry && IsOurLink(entry);
+
     /// <summary>
     /// Après une longue interruption, l'original a pu évoluer : basculer montrerait une vieille version à l'utilisateur.
     /// </summary>

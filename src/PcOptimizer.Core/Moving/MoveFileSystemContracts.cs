@@ -142,6 +142,12 @@ public interface IPinnedItem : IDisposable
     /// <param name="cancellationToken">Arrêt entre deux blocs.</param>
     FileFingerprint ComputeFingerprint(Action<long>? bytesRead, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Vrai si la dernière empreinte, flux compris, a été lue sur le disque et non dans la mémoire de Windows, qui ne
+    /// prouverait rien sur ce qui a été écrit.
+    /// </summary>
+    bool IsReadFromDisk { get; }
+
     /// <summary>Supprime cet objet et lui seul. Un dossier non vide est refusé. Nécessite <see cref="PinMode.Delete"/>.</summary>
     void Delete();
 }

@@ -142,6 +142,9 @@ internal sealed class PortableMoveFileSystem(PortableDisk disk, FaultInjector fa
     /// <summary>Comme NTFS pour un fichier à plusieurs liens physiques : la liste du dossier n'est pas à jour.</summary>
     public HashSet<string> StaleListing { get; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Pilote qui refuse la lecture directe du disque.</summary>
+    public bool OnlyCache { get; set; }
+
     /// <summary>Appelé après chaque lecture complète d'un fichier, avec son chemin.</summary>
     public Action<string>? AfterFingerprint { get; set; }
 
@@ -370,6 +373,8 @@ internal sealed class PortableMoveFileSystem(PortableDisk disk, FaultInjector fa
         public string FinalPath { get; }
 
         public string Identity { get; }
+
+        public bool IsReadFromDisk => _mode == PinMode.ReadFromDisk && !_owner.OnlyCache;
 
         public FileFingerprint ComputeFingerprint(Action<long>? bytesRead, CancellationToken cancellationToken)
         {

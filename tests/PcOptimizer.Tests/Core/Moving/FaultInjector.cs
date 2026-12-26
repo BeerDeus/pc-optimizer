@@ -44,6 +44,13 @@ internal sealed class FaultInjector
         }
     }
 
+    /// <summary>Coupe maintenant, depuis un rappel.</summary>
+    public void Kill()
+    {
+        Dead = true;
+        throw new CrashException();
+    }
+
     public void Write(string name, Action effect, Action? torn = null)
     {
         Read();

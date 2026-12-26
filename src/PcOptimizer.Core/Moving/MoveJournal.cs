@@ -54,6 +54,9 @@ internal enum MoveEvent
     Noted,
     ClosingStarted,
     Closed,
+    CopySetAside,
+    CopyCleared,
+    PromoteRepaired,
 }
 
 /// <summary>Une ligne du journal. Seuls les champs utiles à l'événement sont remplis.</summary>
@@ -91,6 +94,9 @@ internal sealed record MoveRecord(MoveEvent Event)
 
     /// <summary>Clôture : l'ancien emplacement doit être remis en service, le nouveau étant perdu.</summary>
     public bool? Restoring { get; init; }
+
+    /// <summary>Le fichier à supprimer était déjà absent : ce n'est peut-être pas nous qui l'avons supprimé.</summary>
+    public bool? Absent { get; init; }
 
     public ActionIssue? Issue { get; init; }
 }
