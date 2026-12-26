@@ -6,17 +6,20 @@ namespace PcOptimizer.Core.History;
 /// <param name="RestoreEnabled">État à remettre.</param>
 public sealed record StartupUndo(string EntryId, bool RestoreEnabled);
 
-/// <param name="RestoreEnabled">État à remettre.</param>
-public sealed record HibernationUndo(bool RestoreEnabled);
-
-public sealed record MoveUndo(Guid JobId);
-
 /// <summary>
-/// Seul endroit où l'on écrit et relit <see cref="UndoToken.Payload"/>. Les services qui créent une entrée d'historique
-/// annulable passent par ici. Un contenu illisible donne <c>null</c> : l'annulation n'est alors pas proposée.
+/// Format de <see cref="UndoToken.Payload"/> pour chaque action annulable. Un contenu illisible donne <c>null</c> :
+/// l'annulation n'est alors pas proposée, plutôt que devinée.
+/// <list type="bullet">
+/// <item>Démarrage : JSON { entryId, restoreEnabled }.</item>
+/// <item>Mise en veille prolongée : « on » ou « off », l'état à remettre.</item>
+/// <item>Déplacement : l'identifiant du déplacement.</item>
+/// </list>
 /// </summary>
 public static class UndoPayloads
 {
+    private const string On = "on";
+    private const string Off = "off";
+
     private static readonly JsonSerializerOptions Options = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -27,48 +30,47 @@ public static class UndoPayloads
     public static UndoToken ForStartup(string entryId, bool restoreEnabled) =>
         new(UndoKind.StartupChange, JsonSerializer.Serialize(new StartupUndo(entryId, restoreEnabled), Options));
 
-    public static UndoToken ForHibernation(bool restoreEnabled) =>
-        new(UndoKind.Hibernation, JsonSerializer.Serialize(new HibernationUndo(restoreEnabled), Options));
+    public static UndoToken ForHibernation(bool restoreEnabled) => new(UndoKind.Hibernation, restoreEnabled ? On : Off);
 
-    public static UndoToken ForMove(Guid jobId) =>
-        new(UndoKind.MoveRollback, JsonSerializer.Serialize(new MoveUndo(jobId), Options));
+    public static UndoToken ForMove(Guid jobId) => new(UndoKind.MoveRollback, jobId.ToString("D"));
 
-    public static StartupUndo? ReadStartup(UndoToken token) =>
-        Read<StartupUndo>(token, UndoKind.StartupChange) is { EntryId.Length: > 0 } undo ? undo : null;
-
-    public static HibernationUndo? ReadHibernation(UndoToken token) => Read<HibernationUndo>(token, UndoKind.Hibernation);
-
-    public static MoveUndo? ReadMove(UndoToken token) =>
-        Read<MoveUndo>(token, UndoKind.MoveRollback) is { } undo && undo.JobId != Guid.Empty ? undo : null;
-
-    public static bool IsReadable(UndoToken token)
+    public static StartupUndo? ReadStartup(UndoToken token)
     {
         ArgumentNullException.ThrowIfNull(token);
-        return token.Kind switch
-        {
-            UndoKind.StartupChange => ReadStartup(token) is not null,
-            UndoKind.Hibernation => ReadHibernation(token) is not null,
-            UndoKind.MoveRollback => ReadMove(token) is not null,
-            _ => false,
-        };
-    }
-
-    private static T? Read<T>(UndoToken token, UndoKind kind)
-        where T : class
-    {
-        ArgumentNullException.ThrowIfNull(token);
-        if (token.Kind != kind)
+        if (token.Kind != UndoKind.StartupChange)
         {
             return null;
         }
 
         try
         {
-            return JsonSerializer.Deserialize<T>(token.Payload, Options);
+            return JsonSerializer.Deserialize<StartupUndo>(token.Payload, Options) is { EntryId.Length: > 0 } undo ? undo : null;
         }
         catch (JsonException)
         {
             return null;
         }
     }
+
+    /// <summary>État à remettre.</summary>
+    public static bool? ReadHibernation(UndoToken token)
+    {
+        ArgumentNullException.ThrowIfNull(token);
+        return token switch
+        {
+            { Kind: UndoKind.Hibernation, Payload: On } => true,
+            { Kind: UndoKind.Hibernation, Payload: Off } => false,
+            _ => null,
+        };
+    }
+
+    /// <summary>Identifiant du déplacement à défaire.</summary>
+    public static Guid? ReadMove(UndoToken token)
+    {
+        ArgumentNullException.ThrowIfNull(token);
+        return token.Kind == UndoKind.MoveRollback && Guid.TryParse(token.Payload, out var id) && id != Guid.Empty ? id : null;
+    }
+
+    public static bool IsReadable(UndoToken token) =>
+        ReadStartup(token) is not null || ReadHibernation(token) is not null || ReadMove(token) is not null;
 }

@@ -77,17 +77,17 @@ public sealed class UndoService(
 
             case UndoKind.Hibernation:
             {
-                var undo = UndoPayloads.ReadHibernation(token)!;
+                var enable = UndoPayloads.ReadHibernation(token)!.Value;
                 var status = await hibernation.ReadAsync(cancellationToken).ConfigureAwait(false);
-                return status.IsEnabled == undo.RestoreEnabled
-                    ? Blocked(entry, $"La mise en veille prolongée est déjà {(undo.RestoreEnabled ? "activée" : "désactivée")}.")
-                    : Wrap(entry, hibernation.Simulate(status, undo.RestoreEnabled), (p, _, ct) => hibernation.ExecuteAsync(p, ct));
+                return status.IsEnabled == enable
+                    ? Blocked(entry, $"La mise en veille prolongée est déjà {(enable ? "activée" : "désactivée")}.")
+                    : Wrap(entry, hibernation.Simulate(status, enable), (p, _, ct) => hibernation.ExecuteAsync(p, ct));
             }
 
             default:
             {
-                var undo = UndoPayloads.ReadMove(token)!;
-                var simulation = await move.SimulateRollbackAsync(undo.JobId, cancellationToken).ConfigureAwait(false);
+                var jobId = UndoPayloads.ReadMove(token)!.Value;
+                var simulation = await move.SimulateRollbackAsync(jobId, cancellationToken).ConfigureAwait(false);
                 return Wrap(entry, simulation, move.RollbackAsync);
             }
         }

@@ -35,7 +35,7 @@ public static partial class StartupProtection
     private static readonly HashSet<string> AntivirusFiles = new(StringComparer.OrdinalIgnoreCase)
     {
         "AvastUI", "AvLaunch", "AVGUI", "avgnt", "Avira.Systray", "Avira.Spotlight.UI.Application.Messaging", "bdagent", "bdntwrk", "seccenter",
-        "egui", "eguiProxy", "ecmds", "avp", "avpui", "ksde", "ksdeui", "mcuicnt", "mcagent", "McUICnt", "NortonSecurity",
+        "egui", "eguiProxy", "ecmds", "avp", "avpui", "ksde", "ksdeui", "mcuicnt", "mcagent", "NortonSecurity",
         "NortonUI", "nsWscSvc", "ccSvcHst", "mbam", "mbamtray", "PSUAMain", "PSUAService", "uiSeAgnt", "PtSessionAgent",
         "Sophos UI", "SophosUI", "fshoster32", "fshoster64", "fs_ui_32", "AVKTray", "GDFirewallTray", "WRSA", "cis", "cistray",
         "SentinelAgent", "SentinelUI", "CSFalconService", "CSFalconContainer", "360Tray", "QHSafeTray", "drweb32w", "spideragent",
@@ -58,7 +58,9 @@ public static partial class StartupProtection
             return WindowsSecurityReason;
         }
 
+        // Certains antivirus nomment leur entrée comme leur fichier (« AvastUI.exe »).
         return (file is not null && AntivirusFiles.Contains(file))
+            || AntivirusFiles.Contains(WithoutExtension(name))
             || AntivirusPattern().IsMatch(name)
             || (entry.Publisher is not null && AntivirusPattern().IsMatch(entry.Publisher))
             ? AntivirusReason
@@ -96,14 +98,12 @@ public static partial class StartupProtection
         }
 
         // Découpe manuelle : sous Linux (tests), Path ne connaît pas la barre inverse.
-        var name = path[(path.LastIndexOfAny(['\\', '/']) + 1)..].Trim();
-        if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
-        {
-            name = name[..^4];
-        }
-
+        var name = WithoutExtension(path[(path.LastIndexOfAny(['\\', '/']) + 1)..].Trim());
         return name.Length == 0 ? null : name;
     }
+
+    private static string WithoutExtension(string file) =>
+        file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? file[..^4] : file;
 
     // Mots entiers : « ESET » ne doit pas reconnaître « Reset ».
     [GeneratedRegex(

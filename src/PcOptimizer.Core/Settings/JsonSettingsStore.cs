@@ -56,12 +56,30 @@ public sealed class JsonSettingsStore : ISettingsStore
                     stream.Flush(flushToDisk: true);
                 }
 
-                File.Move(temporary, _path, overwrite: true);
+                Replace(temporary);
             }
             catch
             {
                 DeleteTemporary(temporary);
                 throw;
+            }
+        }
+    }
+
+    private void Replace(string temporary)
+    {
+        const int attempts = 4;
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                File.Move(temporary, _path, overwrite: true);
+                return;
+            }
+            catch (Exception exception) when (attempt < attempts && (exception is IOException or UnauthorizedAccessException))
+            {
+                // Un antivirus peut tenir un fichier neuf ouvert un court instant.
+                Thread.Sleep(15 * attempt);
             }
         }
     }

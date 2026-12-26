@@ -210,9 +210,9 @@ public sealed class ReportExporter(PersonalDataScrubber scrubber) : IReportExpor
         foreach (var volume in report.Volumes.Where(v => v is { TotalBytes: > 0, FreeBytes: >= 0 } && v.FreeBytes <= v.TotalBytes))
         {
             var used = 1d - ((double)volume.FreeBytes!.Value / volume.TotalBytes!.Value);
-            var label = $"{Name(volume)} : {Format.Size(volume.FreeBytes)} libres sur {Format.Size(volume.TotalBytes)}";
+            var label = $"{Name(volume)}, {Format.Size(volume.FreeBytes)} libres sur {Format.Size(volume.TotalBytes)}";
             html.Paragraph(label);
-            html.Gauge($"{Name(volume)} : {Format.Percent(used)} occupés", used);
+            html.Gauge($"{Name(volume)}, {Format.Percent(used)} occupés", used);
         }
 
         html.Table(

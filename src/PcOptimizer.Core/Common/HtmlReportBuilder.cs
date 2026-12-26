@@ -33,7 +33,7 @@ internal sealed class HtmlReportBuilder
         .muted{color:var(--text2)}
         section{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:20px;margin-top:16px}
         .display{font-size:34px;line-height:1.2;font-weight:600;margin:0 0 8px}
-        .notice{border-radius:6px;padding:12px 16px;margin:12px 0 0;max-width:none}
+        .notice{border-radius:6px;padding:12px 16px;margin:12px 0 16px;max-width:none}
         .badge{display:inline-block;border-radius:4px;padding:2px 8px;font-size:12.5px;font-weight:600}
         .good{color:var(--good);background:var(--good-soft)}
         .info{color:var(--info);background:var(--info-soft)}
@@ -42,7 +42,7 @@ internal sealed class HtmlReportBuilder
         .finding{border-top:1px solid var(--border);padding:16px 0 8px}
         .finding h3{margin:8px 0 4px;font-size:15px}
         ul{margin:4px 0 8px;padding-left:20px}
-        .scroll{overflow-x:auto}
+        .scroll{overflow-x:auto;margin-bottom:16px}
         table{border-collapse:collapse;width:100%}
         caption{text-align:left;color:var(--text2);padding-bottom:8px}
         th,td{text-align:left;vertical-align:top;padding:8px 12px 8px 0;border-bottom:1px solid var(--border);overflow-wrap:anywhere}
