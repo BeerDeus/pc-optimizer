@@ -379,9 +379,10 @@ internal sealed class PortableMoveFileSystem(PortableDisk disk, FaultInjector fa
             RequireVolume(_disk, FinalPath);
             _stream!.Position = 0;
             var hash = SHA256.HashData(_stream);
-            bytesRead?.Invoke(_stream.Length);
+            var length = _stream.Position;
+            bytesRead?.Invoke(length);
             _owner.AfterFingerprint?.Invoke(FinalPath);
-            return new(_stream.Length, Convert.ToHexStringLower(hash));
+            return new(length, Convert.ToHexStringLower(hash));
         }
 
         public void Delete()
