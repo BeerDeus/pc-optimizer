@@ -21,7 +21,7 @@ public sealed record ContentRow(FolderNode? Folder, string Name, string Size, st
 }
 
 /// <summary>Ligne des listes Dossiers, Gros fichiers et Fichiers anciens.</summary>
-public sealed record PathRow(string Path, string Name, string Location, string Size, string? Date, string? Advice, bool CanMove);
+public sealed record PathRow(string Path, string Name, string Location, string Size, string? Date, string? Advice, bool CanMove, bool IsFolder = false);
 
 public sealed record DuplicateRow(string Title, string Wasted, IReadOnlyList<PathRow> Files);
 
@@ -297,7 +297,7 @@ public sealed partial class DiskSpaceViewModel : ScreenViewModel
     private Task ShowChoiceAsync() => ShowInExplorerAsync(Choice!.Path);
 
     [RelayCommand(CanExecute = nameof(CanMoveChoice))]
-    private void MoveChoice() => ProposeMove(Choice!.Path);
+    private void MoveChoice() => ProposeMove(Choice!.Path, isFolder: true);
 
     [RelayCommand(CanExecute = nameof(HasSelectedRow))]
     private Task ShowRowAsync() => ShowInExplorerAsync(SelectedRow!.Path);
@@ -305,7 +305,7 @@ public sealed partial class DiskSpaceViewModel : ScreenViewModel
     private bool HasSelectedRow() => SelectedRow is not null;
 
     [RelayCommand(CanExecute = nameof(CanMoveRow))]
-    private void MoveRow() => ProposeMove(SelectedRow!.Path);
+    private void MoveRow() => ProposeMove(SelectedRow!.Path, SelectedRow.IsFolder);
 
     private bool CanMoveRow() => SelectedRow?.CanMove == true;
 
@@ -409,7 +409,7 @@ public sealed partial class DiskSpaceViewModel : ScreenViewModel
         var canMove = _navigation.CanNavigate(ScreenId.Move);
         var (folders, large, old) = await Task.Run(() => (
             _queries.LargestFolders(result.Root, MaxRows, includeSystem)
-                .Select(f => Row(f.Path, f.Folder.SizeOnDisk, null, f.Advice, canMove) with { Name = FolderNames.Display(f.Folder) }).ToList(),
+                .Select(f => Row(f.Path, f.Folder.SizeOnDisk, null, f.Advice, canMove) with { Name = FolderNames.Display(f.Folder), IsFolder = true }).ToList(),
             _queries.LargestFiles(result.Files.Where(f => f.SizeOnDisk >= minimum), MaxRows, includeSystem)
                 .Select(f => Row(f.File.Path, f.File.SizeOnDisk, f.File.LastWrite, f.Advice, canMove)).ToList(),
             _queries.OldFiles(result.Files, oldAge, now, MaxRows, includeSystem)
@@ -558,9 +558,9 @@ public sealed partial class DiskSpaceViewModel : ScreenViewModel
         ShowNotice(NoticeKind.Warning, "L'Explorateur n'a pas pu montrer cet élément. Il a peut-être été déplacé ou supprimé depuis l'analyse.");
     }
 
-    private void ProposeMove(string path)
+    private void ProposeMove(string path, bool isFolder)
     {
-        _moveDraft.Propose(path);
+        _moveDraft.Propose(path, isFolder);
         _navigation.Navigate(ScreenId.Move);
     }
 }

@@ -118,7 +118,7 @@ public class DiskSpaceViewModelTests
         screen.SelectedRow = screen.LargeFiles.First(f => f.CanMove);
         screen.MoveRowCommand.Execute(null);
         Assert.Equal(ScreenId.Move, _navigation.Current);
-        Assert.Equal(screen.SelectedRow.Path, _draft.Take());
+        Assert.Equal(screen.SelectedRow.Path, _draft.Take()!.SourcePath);
         Assert.Null(_draft.Take());
     }
 

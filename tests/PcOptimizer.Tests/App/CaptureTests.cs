@@ -60,6 +60,18 @@ public class CaptureTests
         ["72-nettoyage-selection"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.Cleanup), AnalyzeAsync), AllScreens: true),
         ["73-nettoyage-mesure-administrateur"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.Cleanup), AnalyzeAsync, MeasureAsync, ExpandAllAsync), AllScreens: true),
         ["74-nettoyage-fenetre-minimale"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.Cleanup), AnalyzeAsync), 880, 600, 2, AllScreens: true),
+        ["08-accueil-deplacement-interrompu"] = new(FakePcs.SlowAndFull, Setup: s => s.Moves.Jobs.Add(FakeMoves.Interrupted)),
+        ["80-deplacement-vide"] = new(FakePcs.SlowAndFull, Show(ScreenId.Move)),
+        ["81-deplacement-choix"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.Move), ChooseMoveAsync), AllScreens: true),
+        ["82-deplacement-ouverts"] = new(
+            FakePcs.SlowAndFull,
+            Then(Show(ScreenId.Move), ExpandAllAsync),
+            AllScreens: true,
+            Setup: s => s.Moves.Jobs.AddRange([FakeMoves.Awaiting, FakeMoves.Interrupted, FakeMoves.Deleting, FakeMoves.Damaged])),
+        ["83-deplacement-recapitulatif"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.Move), ChooseMoveAsync, PrepareMoveAsync)),
+        ["84-deplacement-confirmation"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.Move), FinalizeMoveAsync), Setup: s => s.Moves.Jobs.Add(FakeMoves.Awaiting)),
+        ["85-deplacement-fermeture"] = new(FakePcs.SlowAndFull, CloseWhileMovingAsync),
+        ["86-deplacement-fenetre-minimale"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.Move), ChooseMoveAsync), 880, 600, 2, AllScreens: true),
         ["30-recapitulatif-reversible"] = new(FakePcs.Healthy, c => OpenRecapAsync(c, Recaps.Reversible)),
         ["31-recapitulatif-irreversible"] = new(FakePcs.Healthy, c => OpenRecapAsync(c, Recaps.Irreversible)),
         ["32-recapitulatif-bloque"] = new(FakePcs.FailingDisk, c => OpenRecapAsync(c, Recaps.Blocked)),
@@ -170,6 +182,9 @@ public class CaptureTests
         window.Content = null;
         root.Width = scene.Width;
         root.Height = scene.Height;
+
+        // La position de la souris ne doit pas laisser une ligne survolée au hasard.
+        root.IsHitTestVisible = false;
         window.Content = new Canvas { Children = { root } };
         window.Show();
         var context = new Context(services, shell, window, root, manager, scene);
@@ -234,6 +249,35 @@ public class CaptureTests
         await screen.MeasureCommand.ExecuteAsync(null);
         screen.SelectRecommendedCommand.Execute(null);
         await WpfHost.IdleAsync();
+    }
+
+    private static Task ChooseMoveAsync(Context context)
+    {
+        var screen = (MoveViewModel)context.Shell.CurrentScreen!;
+        screen.SelectedKnownFolder = screen.KnownFolders.Single(f => f.Folder.Id == PcOptimizer.Core.Moving.KnownFolderId.Videos);
+        screen.SelectedTarget = screen.Targets[0];
+        return WpfHost.IdleAsync();
+    }
+
+    private static async Task PrepareMoveAsync(Context context)
+    {
+        ((MoveViewModel)context.Shell.CurrentScreen!).PrepareCommand.Execute(null);
+        await WaitUntilAsync(() => context.Shell.HasDialog);
+    }
+
+    private static async Task FinalizeMoveAsync(Context context)
+    {
+        var screen = (MoveViewModel)context.Shell.CurrentScreen!;
+        screen.FinalizeCommand.Execute(screen.OpenJobs[0]);
+        await WaitUntilAsync(() => context.Shell.HasDialog);
+    }
+
+    private static async Task CloseWhileMovingAsync(Context context)
+    {
+        await OpenRecapAsync(context, Recaps.Running(context.Release) with { InterruptionText = "Vous pouvez fermer sans rien perdre : le déplacement s'arrêtera, vos fichiers d'origine resteront en place, et PC Optimizer vous proposera de le reprendre à la prochaine ouverture." });
+        context.Shell.Dialog!.ConfirmCommand.Execute(null);
+        await WaitUntilAsync(() => context.Shell.Dialog.Operation.PercentText is not null);
+        context.Window.Close();
     }
 
     private static Task SelectLargestTileAsync(Context context)

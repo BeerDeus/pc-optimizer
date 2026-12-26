@@ -7,6 +7,7 @@ using PcOptimizer.Core.Diagnostics;
 using PcOptimizer.Core.Elevation;
 using PcOptimizer.Core.History;
 using PcOptimizer.Core.Logging;
+using PcOptimizer.Core.Moving;
 using PcOptimizer.Core.Safety;
 using PcOptimizer.Core.Scanning;
 using PcOptimizer.Core.Settings;
@@ -16,6 +17,7 @@ using PcOptimizer.Windows.Common;
 using PcOptimizer.Windows.Desktop;
 using PcOptimizer.Windows.Diagnostics;
 using PcOptimizer.Windows.Elevation;
+using PcOptimizer.Windows.Moving;
 using PcOptimizer.Windows.Safety;
 using PcOptimizer.Windows.Scanning;
 using PcOptimizer.Windows.Startup;
@@ -48,6 +50,8 @@ public sealed partial class AppServices
             DuplicateFinder = domain.DuplicateFinder,
             Cleanup = domain.Cleanup,
             Hibernation = domain.Hibernation,
+            Moves = domain.Moves,
+            Games = domain.Games,
             Locations = locations,
             ShellOpener = new WindowsShellOpener(),
             Appearance = new WindowsAppearance(),
@@ -66,7 +70,10 @@ public sealed partial class AppServices
         var scrubber = new PersonalDataScrubber(Environment.UserName, Environment.MachineName, [places.UserProfile]);
         var history = new JsonLinesHistoryStore(Path.Join(places.AppDataDirectory, "historique.jsonl"));
         var elevated = new ElevatedClient();
-        var guard = new PathGuard(locations, new WindowsPathResolver());
+        var resolver = new WindowsPathResolver();
+        var guard = new PathGuard(locations, resolver);
+        var oneDrive = new WindowsOneDriveDetector(resolver);
+        var games = new GameDetector(locations);
         var cleanupFiles = new WindowsCleanupFileSystem();
         return new DomainServices(
             new JsonSettingsStore(Path.Join(places.AppDataDirectory, "reglages.json")),
@@ -91,7 +98,21 @@ public sealed partial class AppServices
                 Elevated = elevated,
                 History = history,
             }),
-            new HibernationService(new WindowsHibernation(locations), elevated, history));
+            new HibernationService(new WindowsHibernation(locations), elevated, history),
+            new MoveService(new MoveDependencies
+            {
+                Guard = guard,
+                Resolver = resolver,
+                Files = new WindowsMoveFileSystem(),
+                Journals = new FileMoveJournalStorage(Path.Join(places.AppDataDirectory, "journal")),
+                KnownFolders = new WindowsKnownFolderService(locations, oneDrive),
+                OneDrive = oneDrive,
+                Games = games,
+                Storage = storage,
+                FileUsers = new WindowsFileUserInspector(),
+                History = history,
+            }),
+            games);
     }
 
     private sealed record DomainServices(
@@ -106,5 +127,7 @@ public sealed partial class AppServices
         IDiskScanner DiskScanner,
         IDuplicateFinder DuplicateFinder,
         ICleanupService Cleanup,
-        IHibernationService Hibernation);
+        IHibernationService Hibernation,
+        IMoveService Moves,
+        IGameDetector Games);
 }

@@ -16,6 +16,7 @@ public partial class MainWindow : Window
         nameof(IsCompact), typeof(bool), typeof(MainWindow), new PropertyMetadata(false));
 
     private ShellViewModel? _shell;
+    private bool _closesAnyway;
 
     public MainWindow()
     {
@@ -31,6 +32,11 @@ public partial class MainWindow : Window
         Root.SizeChanged += (_, e) => IsCompact = e.NewSize.Width < CompactWidth;
         DataContextChanged += (_, e) => Attach(e.NewValue as ShellViewModel);
         Closing += OnClosing;
+        Recap.CloseAnyway += (_, _) =>
+        {
+            _closesAnyway = true;
+            Close();
+        };
         Loaded += (_, _) => FocusNavigation();
     }
 
@@ -107,7 +113,13 @@ public partial class MainWindow : Window
 
         if (_shell.IsModifying)
         {
-            // Le récapitulatif affiché dit déjà ce qui se passe et propose « Annuler ».
+            if (_closesAnyway)
+            {
+                // Surtout pas d'annulation : elle retirerait la copie déjà faite. Le journal permet de reprendre.
+                return;
+            }
+
+            // Le récapitulatif dit alors ce qui se passe, et propose « Annuler » ou, si l'action se reprend, de fermer quand même.
             e.Cancel = true;
             Recap.ExplainWhyWindowStaysOpen();
             return;

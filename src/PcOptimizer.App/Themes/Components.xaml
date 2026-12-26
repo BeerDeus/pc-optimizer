@@ -398,6 +398,7 @@
                       <c:RiskBadge Risk="{Binding Recap.Risk, FallbackValue=None}" Margin="0,0,0,12" />
                       <TextBlock Style="{StaticResource Text.Title}" Text="{Binding Recap.Title}" />
                       <TextBlock Style="{StaticResource Text.Body}" Margin="0,6,0,0" Text="{Binding Recap.Description}" />
+                      <c:DiskGauge Margin="0,20,0,4" Model="{Binding Gauge}" Visibility="{Binding Gauge, Converter={StaticResource VisibleWhen}}" />
                       <ItemsControl ItemsSource="{Binding Recap.Lines}" ItemTemplate="{StaticResource Recap.Line}" Focusable="False" Margin="0,16,0,0" />
                       <Border Style="{StaticResource RowSeparator}" Padding="0,10" Visibility="{Binding GainText, Converter={StaticResource VisibleWhen}}">
                         <DockPanel>
@@ -434,6 +435,10 @@
                       <TextBlock Style="{StaticResource Text.BodySecondary}" Margin="0,16,0,0" AutomationProperties.LiveSetting="Assertive"
                                  c:Ui.LiveText="{Binding ClosingHint, RelativeSource={RelativeSource TemplatedParent}}"
                                  Visibility="{Binding ClosingHint, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource VisibleWhen}}" />
+                      <StackPanel Visibility="{Binding ClosingHint, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource VisibleWhen}}">
+                        <Button x:Name="PART_CloseAnyway" HorizontalAlignment="Left" Margin="0,12,0,0" Content="Fermer quand même"
+                                Visibility="{Binding InterruptionText, Converter={StaticResource VisibleWhen}}" />
+                      </StackPanel>
                     </StackPanel>
 
                     <StackPanel x:Name="Finished" Visibility="Collapsed">

@@ -21,4 +21,22 @@ public sealed class WpfFileDialogs : IFileDialogs
         };
         return dialog.ShowDialog(Application.Current?.MainWindow) == true ? dialog.FileName : null;
     }
+
+    public string? PickFolder(string title, string? initialDirectory)
+    {
+        var dialog = new OpenFolderDialog { Title = title, Multiselect = false };
+        if (initialDirectory is not null)
+        {
+            dialog.InitialDirectory = initialDirectory;
+        }
+
+        return dialog.ShowDialog(Application.Current?.MainWindow) == true ? dialog.FolderName : null;
+    }
+
+    public string? PickFile(string title)
+    {
+        // Un raccourci choisi est le raccourci lui-même, pas sa cible : l'utilisateur déplace ce qu'il voit.
+        var dialog = new OpenFileDialog { Title = title, Multiselect = false, CheckFileExists = true, DereferenceLinks = false };
+        return dialog.ShowDialog(Application.Current?.MainWindow) == true ? dialog.FileName : null;
+    }
 }

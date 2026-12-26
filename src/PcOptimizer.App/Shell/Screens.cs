@@ -55,7 +55,7 @@ public static class ScreenCatalog
 public sealed class FeatureSet(params IReadOnlyList<ScreenId> screens)
 {
     /// <summary>À compléter à chaque écran livré.</summary>
-    public static FeatureSet Delivered { get; } = new(ScreenId.Home, ScreenId.Diagnostic, ScreenId.DiskSpace, ScreenId.Cleanup, ScreenId.Settings);
+    public static FeatureSet Delivered { get; } = new(ScreenId.Home, ScreenId.Diagnostic, ScreenId.DiskSpace, ScreenId.Cleanup, ScreenId.Move, ScreenId.Settings);
 
     public IReadOnlyList<ScreenInfo> Screens { get; } = [.. ScreenCatalog.All.Where(s => screens.Contains(s.Id))];
 

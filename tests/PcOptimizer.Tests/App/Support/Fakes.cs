@@ -23,6 +23,12 @@ internal sealed class FakeServices : ILocalLog, ISettingsStore, IHistoryStore, I
 
     public FakeCleanup Cleanup { get; } = new();
 
+    public FakeMoves Moves { get; } = new();
+
+    public string? PickedFolder { get; set; }
+
+    public string? PickedFile { get; set; }
+
     public List<string> Errors { get; } = [];
 
     public List<string> Opened { get; } = [];
@@ -90,6 +96,8 @@ internal sealed class FakeServices : ILocalLog, ISettingsStore, IHistoryStore, I
         DuplicateFinder = this,
         Cleanup = Cleanup,
         Hibernation = Cleanup,
+        Moves = Moves,
+        Games = Moves,
         Locations = this,
         ShellOpener = this,
         LocationOpener = this,
@@ -184,6 +192,10 @@ internal sealed class FakeServices : ILocalLog, ISettingsStore, IHistoryStore, I
         Task.FromResult(Duplicates);
 
     public string? PickSavePath(string title, string suggestedName, string filter) => SavePath;
+
+    public string? PickFolder(string title, string? initialDirectory) => PickedFolder;
+
+    public string? PickFile(string title) => PickedFile;
 
     public void Append(HistoryEntry entry)
     {

@@ -5,6 +5,7 @@ using PcOptimizer.App.Shell;
 using PcOptimizer.Core.Diagnostics;
 using PcOptimizer.Core.Elevation;
 using PcOptimizer.Core.Logging;
+using PcOptimizer.Core.Moving;
 
 namespace PcOptimizer.App.ViewModels;
 
@@ -29,6 +30,7 @@ public sealed partial class HomeViewModel : ScreenViewModel
     private readonly IPriorityActionProvider _priorities;
     private readonly DiagnosticSession _session;
     private readonly INavigationService _navigation;
+    private readonly IMoveService _moves;
     private readonly ILocalLog _log;
     private StorageSnapshot? _inventory;
     private bool _hasReadDisks;
@@ -39,6 +41,7 @@ public sealed partial class HomeViewModel : ScreenViewModel
         DiagnosticSession session,
         INavigationService navigation,
         IElevatedClient elevated,
+        IMoveService moves,
         ILocalLog log)
     {
         IsElevated = elevated.IsElevated;
@@ -46,6 +49,7 @@ public sealed partial class HomeViewModel : ScreenViewModel
         _priorities = priorities;
         _session = session;
         _navigation = navigation;
+        _moves = moves;
         _log = log;
         _session.Changed += (_, _) => ShowResult();
         _session.Operations.PropertyChanged += (_, e) =>
@@ -89,6 +93,10 @@ public sealed partial class HomeViewModel : ScreenViewModel
     [ObservableProperty]
     public partial NoticeViewModel? DiskAlert { get; private set; }
 
+    /// <summary>Déplacement interrompu ou en attente : signalé dès l'ouverture, sinon il serait oublié.</summary>
+    [ObservableProperty]
+    public partial NoticeViewModel? MoveAlert { get; private set; }
+
     [ObservableProperty]
     public partial bool IsAnalyzed { get; private set; }
 
@@ -101,6 +109,7 @@ public sealed partial class HomeViewModel : ScreenViewModel
     /// <summary>Relit les disques à chaque affichage : l'espace libre a pu changer.</summary>
     public override async Task ActivateAsync()
     {
+        await ReadOpenMovesAsync();
         try
         {
             var inventory = await _storage.ReadAsync(CancellationToken.None);
@@ -115,6 +124,43 @@ public sealed partial class HomeViewModel : ScreenViewModel
                 ShowStateWithoutAnalysis();
             }
         }
+    }
+
+    private async Task ReadOpenMovesAsync()
+    {
+        if (!_navigation.CanNavigate(ScreenId.Move))
+        {
+            return;
+        }
+
+        try
+        {
+            var jobs = await _moves.ListOpenJobsAsync(CancellationToken.None);
+            MoveAlert = Describe(jobs) is var (kind, text) ? new NoticeViewModel(kind, text, "Voir le déplacement", () => _navigation.Navigate(ScreenId.Move)) : null;
+        }
+        catch (Exception e)
+        {
+            _log.Error("Lecture des déplacements en cours", e);
+            MoveAlert = new NoticeViewModel(
+                NoticeKind.Warning, "Les déplacements en cours n'ont pas pu être lus. Aucun fichier n'a été touché.", "Voir le déplacement", () => _navigation.Navigate(ScreenId.Move));
+        }
+    }
+
+    private static (NoticeKind Kind, string Text)? Describe(IReadOnlyList<MoveJob> jobs)
+    {
+        if (jobs.Any(j => j.Problem is not null))
+        {
+            return (NoticeKind.Warning, "Un déplacement doit être vérifié. Ne supprimez rien avant d'avoir lu l'explication.");
+        }
+
+        if (jobs.Any(j => j.WasInterrupted))
+        {
+            return (NoticeKind.Warning, "Un déplacement a été interrompu. Aucun fichier n'est perdu : vous pouvez le reprendre ou revenir en arrière.");
+        }
+
+        return jobs.Any(j => j.Stage == MoveStage.AwaitingConfirmation)
+            ? (NoticeKind.Information, "Un déplacement attend votre confirmation. Tant que vous ne confirmez pas, la place n'est pas libérée.")
+            : null;
     }
 
     [RelayCommand]

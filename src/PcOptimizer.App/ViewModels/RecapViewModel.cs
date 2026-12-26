@@ -9,7 +9,7 @@ namespace PcOptimizer.App.ViewModels;
 public delegate Task<ExecutionReport> RecapExecution(IProgress<OperationProgress> progress, CancellationToken cancellationToken);
 
 /// <summary>Simulation prête à être montrée. L'exécution ne peut venir que d'une <see cref="Simulation{TPlan}"/>.</summary>
-public sealed class RecapRequest
+public sealed record RecapRequest
 {
     private RecapRequest(ActionRecap recap, string confirmLabel, RecapExecution execute)
     {
@@ -30,6 +30,15 @@ public sealed class RecapRequest
     /// Refait la simulation quand la case change : le plan confirmé est toujours exactement celui qui est affiché.
     /// </summary>
     public Func<bool, CancellationToken, Task<RecapRequest>>? RestorePointChanged { get; init; }
+
+    /// <summary>Espace avant et après l'action, si le montrer aide à décider.</summary>
+    public GaugeModel? Gauge { get; init; }
+
+    /// <summary>
+    /// Ce qui se passe si l'application est fermée pendant l'action. <c>null</c> = action courte ou impossible à reprendre :
+    /// la fenêtre reste ouverte jusqu'à la fin.
+    /// </summary>
+    public string? InterruptionText { get; init; }
 
     internal RecapExecution Execute { get; }
 
@@ -92,6 +101,10 @@ public sealed partial class RecapViewModel : ObservableObject
     public ActionRecap Recap => _request.Recap;
 
     public string ConfirmLabel => _request.ConfirmLabel;
+
+    public GaugeModel? Gauge => _request.Gauge;
+
+    public string? InterruptionText => _request.InterruptionText;
 
     public string CancelLabel => IsBlocked ? "Fermer" : "Annuler";
 

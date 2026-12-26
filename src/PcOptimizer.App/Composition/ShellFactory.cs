@@ -17,7 +17,7 @@ public static class ShellFactory
         var session = new DiagnosticSession(services.DiagnosticCollector, services.VerdictEngine, services.Elevated, operations);
         var shell = new ShellViewModel(features, operations, services.LocationOpener, log);
         var moveDraft = new MoveDraft();
-        shell.Register(ScreenId.Home, () => new HomeViewModel(services.Storage, services.PriorityActions, session, shell, services.Elevated, log));
+        shell.Register(ScreenId.Home, () => new HomeViewModel(services.Storage, services.PriorityActions, session, shell, services.Elevated, services.Moves, log));
         shell.Register(ScreenId.Diagnostic, () => new DiagnosticViewModel(
             session, services.ReportExporter, services.Elevated, services.FileDialogs, services.ShellOpener, shell, log));
         shell.Register(ScreenId.DiskSpace, () =>
@@ -39,6 +39,8 @@ public static class ShellFactory
         });
         shell.Register(ScreenId.Cleanup, () => new CleanupViewModel(
             services.Cleanup, services.Hibernation, services.Storage, shell, settings, operations, log));
+        shell.Register(ScreenId.Move, () => new MoveViewModel(
+            services.Moves, services.Games, services.Storage, shell, services.FileDialogs, services.ShellOpener, operations, moveDraft, log));
         shell.Register(ScreenId.Settings, () => new SettingsViewModel(settings, features, services.LocationOpener, log));
         shell.Navigate(ScreenId.Home);
         return shell;

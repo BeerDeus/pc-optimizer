@@ -68,6 +68,41 @@ public class WindowTests
     });
 
     [Fact]
+    public Task Fermer_pendant_un_deplacement_ne_l_annule_pas() => WithWindowAsync(async (window, shell) =>
+    {
+        var release = new TaskCompletionSource();
+        var cancelled = false;
+        var request = Recaps.Create(
+            new PcOptimizer.Core.Actions.ActionRecap { Title = "Déplacer", Description = "…" },
+            "Copier",
+            async (_, token) =>
+            {
+                token.Register(() => cancelled = true);
+                await release.Task;
+                throw new InvalidOperationException("fin du test");
+            }) with
+        {
+            InterruptionText = "Vous pourrez reprendre.",
+        };
+        _ = shell.ShowRecapAsync(request);
+        await WpfHost.IdleAsync();
+        shell.Dialog!.ConfirmCommand.Execute(null);
+        await WpfHost.IdleAsync();
+
+        window.Close();
+        Assert.True(window.IsLoaded);
+        await WpfHost.IdleAsync();
+        var button = Descendants<Button>(window).Single(b => b.IsVisible && b.Content as string == "Fermer quand même");
+        var closed = false;
+        window.Closed += (_, _) => closed = true;
+        ((IInvokeProvider)UIElementAutomationPeer.CreatePeerForElement(button).GetPattern(PatternInterface.Invoke)).Invoke();
+        await WpfHost.IdleAsync();
+        Assert.True(closed);
+        Assert.False(cancelled);
+        release.SetResult();
+    });
+
+    [Fact]
     public Task Le_recapitulatif_masque_le_reste_aux_lecteurs_d_ecran() => WithWindowAsync(async (window, shell) =>
     {
         var area = Find<BackgroundArea>(window);

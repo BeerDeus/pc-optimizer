@@ -6,6 +6,7 @@ using PcOptimizer.Core.Diagnostics;
 using PcOptimizer.Core.Elevation;
 using PcOptimizer.Core.History;
 using PcOptimizer.Core.Logging;
+using PcOptimizer.Core.Moving;
 using PcOptimizer.Core.Safety;
 using PcOptimizer.Core.Scanning;
 using PcOptimizer.Core.Settings;
@@ -43,6 +44,10 @@ public sealed partial class AppServices
     public required ICleanupService Cleanup { get; init; }
 
     public required IHibernationService Hibernation { get; init; }
+
+    public required IMoveService Moves { get; init; }
+
+    public required IGameDetector Games { get; init; }
 
     /// <summary>Emplacements lus une fois : disque de Windows, dossiers à signaler comme système.</summary>
     public required ISystemLocationsProvider Locations { get; init; }

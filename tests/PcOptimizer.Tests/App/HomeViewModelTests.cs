@@ -11,6 +11,7 @@ public class HomeViewModelTests
 {
     private readonly FakeServices _services = new(FakePcs.SlowAndFull);
     private readonly FakeNavigation _navigation = new(ScreenId.Home, ScreenId.Diagnostic, ScreenId.Cleanup);
+    private readonly FakeNavigation _withMove = new(ScreenId.Home, ScreenId.Move);
 
     [Fact]
     public async Task Montre_les_disques_sans_attendre_une_analyse()
@@ -128,14 +129,44 @@ public class HomeViewModelTests
         Assert.Equal(2, _services.StorageReads);
     }
 
+    [Theory]
+    [InlineData("interrompu", NoticeKind.Warning)]
+    [InlineData("attend votre confirmation", NoticeKind.Information)]
+    [InlineData("doit être vérifié", NoticeKind.Warning)]
+    [InlineData(null, NoticeKind.Information)]
+    public async Task Un_deplacement_ouvert_est_signale_des_l_accueil(string? text, NoticeKind kind)
+    {
+        // Le cas le plus grave l'emporte.
+        _services.Moves.Jobs.AddRange(text switch
+        {
+            "interrompu" => [FakeMoves.Awaiting, FakeMoves.Interrupted],
+            "attend votre confirmation" => [FakeMoves.Awaiting],
+            "doit être vérifié" => [FakeMoves.Interrupted, FakeMoves.Damaged],
+            _ => [],
+        });
+        var home = Create(navigation: _withMove);
+        await home.ActivateAsync();
+        if (text is null)
+        {
+            Assert.Null(home.MoveAlert);
+            return;
+        }
+
+        Assert.Equal(kind, home.MoveAlert!.Kind);
+        Assert.Contains(text, home.MoveAlert.Text, StringComparison.Ordinal);
+        home.MoveAlert.ActionCommand!.Execute(null);
+        Assert.Equal(ScreenId.Move, _withMove.Current);
+    }
+
     private static Task RunAsync(HomeViewModel home) => home.AnalyzeCommand.ExecuteAsync(null);
 
-    private HomeViewModel Create(OperationHost? operations = null) => new(
+    private HomeViewModel Create(OperationHost? operations = null, FakeNavigation? navigation = null) => new(
         _services,
         _services,
         new DiagnosticSession(_services, _services, _services, operations ?? new OperationHost(_services)),
-        _navigation,
+        navigation ?? _navigation,
         _services,
+        _services.Moves,
         _services);
 }
 
