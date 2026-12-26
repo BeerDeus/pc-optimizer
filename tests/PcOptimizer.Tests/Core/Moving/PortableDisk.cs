@@ -12,7 +12,11 @@ namespace PcOptimizer.Tests.Core.Moving;
 /// </summary>
 internal sealed class PortableDisk : IDisposable
 {
-    private readonly string _root = Directory.CreateTempSubdirectory("pcopt-deplacement-").FullName;
+    // Sur la CI Windows, %TEMP% est sur le disque système, vingt fois plus lent que celui de RUNNER_TEMP pour des
+    // milliers d'écritures physiques.
+    private readonly string _root = Directory.CreateDirectory(Path.Combine(
+        Environment.GetEnvironmentVariable("RUNNER_TEMP") is { Length: > 0 } runner ? runner : Path.GetTempPath(),
+        "pcopt-deplacement-" + Guid.NewGuid().ToString("N"))).FullName;
 
     public PortableDisk()
     {
@@ -215,15 +219,7 @@ internal sealed class PortableMoveFileSystem(PortableDisk disk, FaultInjector fa
             throw new MoveIOException(MoveErrorKind.AccessDenied, path, "Accès refusé.");
         }
 
-        try
-        {
-            return new Pinned(disk, faults, disk.Follow(path, includeSelf: false), entry, mode);
-        }
-        catch (IOException e)
-        {
-            // Sous Windows, un même fichier ouvert deux fois avec des partages incompatibles.
-            throw new MoveIOException(MoveErrorKind.InUse, path, "Le fichier est utilisé.", e);
-        }
+        return new Pinned(disk, faults, disk.Follow(path, includeSelf: false), entry, mode);
     }
 
     public void CreateDirectory(string path) => faults.Write("dossier " + path, () =>
@@ -248,7 +244,13 @@ internal sealed class PortableMoveFileSystem(PortableDisk disk, FaultInjector fa
     public void CopyFile(IPinnedItem source, string destination, Action<long>? bytesCopied, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var bytes = File.ReadAllBytes(disk.Host(source.FinalPath));
+        byte[] bytes;
+        using (var stream = new FileStream(disk.Host(source.FinalPath), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+        {
+            bytes = new byte[stream.Length];
+            stream.ReadExactly(bytes);
+        }
+
         faults.Write(
             "copie " + destination,
             () =>
@@ -352,7 +354,9 @@ internal sealed class PortableMoveFileSystem(PortableDisk disk, FaultInjector fa
             Identity = _host;
             if (!entry.IsDirectory)
             {
-                _stream = new FileStream(_host, FileMode.Open, FileAccess.Read, mode == PinMode.Delete ? FileShare.Delete : FileShare.Read);
+                // Aucun verrou, sur tous les systèmes : le moteur doit rester sûr même si le fichier tenu est modifié. Le
+                // vrai verrouillage de Windows est vérifié par WindowsMoveFileSystemTests.
+                _stream = new FileStream(_host, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             }
         }
 
@@ -426,14 +430,31 @@ internal sealed class FaultyJournalStorage(IMoveJournalStorage inner, FaultInjec
     public IMoveJournalFile Create(Guid job)
     {
         IMoveJournalFile? file = null;
-        faults.Write("création du journal", () => file = inner.Create(job));
-        return new Journal(file!, faults);
+        try
+        {
+            faults.Write("création du journal", () => file = inner.Create(job));
+            return new Journal(file!, faults);
+        }
+        catch
+        {
+            // Coupé juste après la création : à la mort d'un vrai processus, Windows ferme ses fichiers. L'appelant ne peut
+            // pas le faire, il n'a jamais reçu celui-ci.
+            file?.Dispose();
+            throw;
+        }
     }
 
     public IMoveJournalFile Open(Guid job)
     {
         faults.Read();
         return new Journal(inner.Open(job), faults);
+    }
+
+    public string? Archive(Guid job, Func<byte[], bool> isStillUnusable)
+    {
+        string? archive = null;
+        faults.Write("archivage du journal", () => archive = inner.Archive(job, isStillUnusable));
+        return archive;
     }
 
     public IDisposable LockAdmission()
@@ -486,6 +507,8 @@ internal sealed class MemoryJournalStorage : IMoveJournalStorage
     }
 
     public IMoveJournalFile Open(Guid job) => _open.Add(job) ? new Journal(this, job) : throw new MoveJobBusyException();
+
+    public string? Archive(Guid job, Func<byte[], bool> isStillUnusable) => throw new NotSupportedException();
 
     public IDisposable LockAdmission() => new MemoryStream();
 

@@ -71,3 +71,37 @@ internal sealed class FaultInjector
         }
     }
 }
+
+/// <summary>
+/// Quelles écritures interrompre. Sous Linux et macOS (tâche « exhaustive » de la CI) : toutes. Sous Windows, où chaque
+/// scénario coûte bien plus cher : la première de chaque type d'étape, et la toute dernière. La logique exécutée est la
+/// même, et le vrai système de fichiers Windows a sa propre version exhaustive dans WindowsMoveServiceTests.
+/// </summary>
+internal static class FaultSampling
+{
+    public static bool IsExhaustive { get; } = !OperatingSystem.IsWindows();
+
+    public static IReadOnlyList<int> Operations(IReadOnlyList<string> log, int first = 1) =>
+        IsExhaustive ? [.. Enumerable.Range(first, log.Count - first + 1)] : OnePerKind(log, first);
+
+    public static IReadOnlyList<int> OnePerKind(IReadOnlyList<string> log, int first = 1)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        return [.. Enumerable.Range(first, log.Count - first + 1).Where(n => seen.Add(KindOf(log[n - 1])) || n == log.Count)];
+    }
+
+    /// <summary>Nom de l'événement du journal, ou action et type d'emplacement (disque, dossier temporaire, original mis de côté).</summary>
+    public static string KindOf(string operation)
+    {
+        if (operation.StartsWith("journal ", StringComparison.Ordinal))
+        {
+            return operation;
+        }
+
+        var drive = operation.IndexOf(@":\", StringComparison.Ordinal);
+        var place = operation.Contains(".partiel", StringComparison.Ordinal) ? "partiel"
+            : operation.Contains(".pcopt-original", StringComparison.Ordinal) ? "de côté"
+            : string.Empty;
+        return drive < 1 ? operation : $"{operation[..drive]} {place} {(operation.EndsWith(".txt", StringComparison.OrdinalIgnoreCase) ? "fichier" : string.Empty)}";
+    }
+}

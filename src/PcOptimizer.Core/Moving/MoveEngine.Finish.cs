@@ -1,3 +1,4 @@
+using PcOptimizer.Core.Common;
 using PcOptimizer.Core.Safety;
 
 namespace PcOptimizer.Core.Moving;
@@ -74,7 +75,7 @@ internal sealed partial class MoveEngine
     /// <param name="cancellationToken">Arrêt entre deux fichiers ; le retour pourra être repris.</param>
     public void RollBack(bool allowMissingDestination, CancellationToken cancellationToken)
     {
-        if (State.IsClosed || State.Stage == MoveStage.DeletingOriginals)
+        if (State.IsClosed || State.Stage is MoveStage.DeletingOriginals or MoveStage.Closing)
         {
             throw new MoveFailedException("Le retour en arrière n'est plus possible pour ce déplacement.");
         }
@@ -124,6 +125,45 @@ internal sealed partial class MoveEngine
 
         RemoveContainer();
         journal.Write(new(MoveEvent.RolledBack));
+    }
+
+    /// <summary>
+    /// Clôture d'un déplacement sans issue : AUCUN fichier n'est supprimé. Si la destination est perdue, ce qui reste des
+    /// originaux est remis en service. Une clôture commencée va toujours à son terme : tout échec est noté, pas bloquant.
+    /// </summary>
+    public void Close()
+    {
+        if (State.IsClosed)
+        {
+            throw new MoveFailedException("Ce déplacement est déjà terminé.");
+        }
+
+        if (State.Stage != MoveStage.Closing)
+        {
+            var isDestinationLost = !IsVolumePresent(Plan.DestinationPath, Plan.DestinationVolumeSerial)
+                || files.Find(State.DestinationPath) is null;
+            journal.Write(new(MoveEvent.ClosingStarted) { Restoring = isDestinationLost });
+        }
+
+        if (State.RestoreOnClose && IsVolumePresent(Plan.SourcePath, Plan.SourceVolumeSerial))
+        {
+            try
+            {
+                RestoreKnownFolder(RestoreOriginalPlace());
+            }
+            catch (Exception e) when (e is MoveIOException or MoveFailedException)
+            {
+                Note(Plan.SourcePath, "L'ancien emplacement n'a pas pu être remis en service : " + e.Message);
+            }
+        }
+
+        var onlyCopies = State.Files.Count(f => f.Status == JobFileStatus.OriginalDeleted);
+        if (onlyCopies > 0)
+        {
+            Note(State.DestinationPath, $"{Format.Count(onlyCopies)} fichier(s) ne sont plus que sur ce disque : ne l'effacez pas. Leur copie avait été vérifiée avant de supprimer l'original.");
+        }
+
+        journal.Write(new(MoveEvent.Closed));
     }
 
     private void RestoreKnownFolder(string originals)

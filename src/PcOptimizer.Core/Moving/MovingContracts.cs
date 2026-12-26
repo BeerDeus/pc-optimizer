@@ -149,6 +149,10 @@ public enum MoveStage
     Completed,
     RollingBack,
     RolledBack,
+
+    /// <summary>L'utilisateur clôt un déplacement qui ne peut plus ni avancer ni revenir. Aucun fichier n'est supprimé.</summary>
+    Closing,
+    Closed,
 }
 
 /// <summary>État d'un déplacement reconstruit depuis son journal.</summary>
@@ -175,6 +179,12 @@ public sealed record MoveJob
     public bool CanRollBack { get; init; }
 
     /// <summary>
+    /// Vrai si ni la suite ni le retour ne sont possibles (disque perdu, journal abîmé) : proposer « Retirer de la liste »,
+    /// voir <see cref="IMoveService.SimulateCloseAsync"/>.
+    /// </summary>
+    public bool CanClose { get; init; }
+
+    /// <summary>
     /// Emplacement réel de la copie. Peut différer de <see cref="MovePlan.DestinationPath"/> si ce nom a été pris
     /// par un autre élément pendant la copie (« nom (2) »).
     /// </summary>
@@ -193,6 +203,8 @@ public sealed record MoveJob
 public sealed record FinalizePlan(Guid JobId);
 
 public sealed record RollbackPlan(Guid JobId);
+
+public sealed record ClosePlan(Guid JobId);
 
 public interface IMoveService
 {
@@ -235,4 +247,16 @@ public interface IMoveService
         ConfirmedPlan<RollbackPlan> plan,
         IProgress<OperationProgress>? progress,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Retirer de la liste un déplacement sans issue. Bloqué tant que Reprendre, Confirmer ou Revenir en arrière est
+    /// possible. Le récapitulatif dit où sont les fichiers.
+    /// </summary>
+    Task<Simulation<ClosePlan>> SimulateCloseAsync(Guid jobId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Ne supprime aucun fichier. Si le disque de destination est perdu, les originaux restants sont remis en service à
+    /// l'ancien emplacement. Un journal abîmé est rangé dans un sous-dossier, jamais supprimé.
+    /// </summary>
+    Task<ExecutionReport> CloseAsync(ConfirmedPlan<ClosePlan> plan, CancellationToken cancellationToken);
 }

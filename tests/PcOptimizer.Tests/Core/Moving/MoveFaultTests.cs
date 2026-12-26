@@ -17,10 +17,10 @@ public class MoveFaultTests
     [MemberData(nameof(Scenarios))]
     public async Task Disque_plein_a_chaque_ecriture(string scenario)
     {
-        var total = await CountAsync(scenario);
+        var operations = FaultSampling.Operations(await LogAsync(scenario));
         foreach (var persistent in new[] { false, true })
         {
-            for (var n = 1; n <= total; n++)
+            foreach (var n in operations)
             {
                 foreach (var back in new[] { false, true })
                 {
@@ -214,7 +214,7 @@ public class MoveFaultTests
         using var reference = MoveBench.Create(scenario);
         var counting = reference.Start();
         await counting.MoveAsync(reference.Request);
-        for (var n = 1; n <= counting.Faults.Count; n++)
+        foreach (var n in FaultSampling.Operations(counting.Faults.Log))
         {
             using var bench = MoveBench.Create(scenario);
             using var cancellation = new CancellationTokenSource();
@@ -246,28 +246,27 @@ public class MoveFaultTests
     [MemberData(nameof(Scenarios))]
     public async Task Confirmation_annulee_a_chaque_ecriture_puis_reprise(string scenario)
     {
-        for (var n = 1; ; n++)
+        using var reference = MoveBench.Create(scenario);
+        var counting = reference.Start();
+        await counting.MoveAsync(reference.Request);
+        var first = counting.Faults.Count + 1;
+        await counting.FinalizeAsync((await counting.OnlyJobAsync()).Id);
+        foreach (var n in FaultSampling.Operations(counting.Faults.Log, first))
         {
             using var bench = MoveBench.Create(scenario);
             using var cancellation = new CancellationTokenSource();
             var session = bench.Start();
             await session.MoveAsync(bench.Request);
             var job = await session.OnlyJobAsync();
-            var start = session.Faults.Count;
             session.Faults.Before = (operation, _) =>
             {
-                if (operation == start + n)
+                if (operation == n)
                 {
                     cancellation.Cancel();
                 }
             };
             var report = await session.FinalizeAsync(job.Id, cancellation.Token);
             bench.AssertNothingLost();
-            if (session.Faults.Count < start + n)
-            {
-                return;
-            }
-
             if (report.Outcome == ActionOutcome.Cancelled)
             {
                 job = await session.OnlyJobAsync();
@@ -501,8 +500,7 @@ public class MoveFaultTests
     [MemberData(nameof(Scenarios))]
     public async Task Disque_cible_debranche_a_chaque_ecriture(string scenario)
     {
-        var total = await CountAsync(scenario);
-        for (var n = 1; n <= total; n++)
+        foreach (var n in FaultSampling.Operations(await LogAsync(scenario)))
         {
             using var bench = MoveBench.Create(scenario);
             var volume = bench.Disk.Volumes['D'];
@@ -763,13 +761,13 @@ public class MoveFaultTests
         File.SetLastWriteTimeUtc(bench.Disk.Host(path), new DateTime(2025, 1, 2, 3, minutes, 0, DateTimeKind.Utc));
     }
 
-    private static async Task<int> CountAsync(string scenario)
+    private static async Task<IReadOnlyList<string>> LogAsync(string scenario)
     {
         using var bench = MoveBench.Create(scenario);
         var session = bench.Start();
         await session.MoveAsync(bench.Request);
         await session.FinalizeAsync((await session.OnlyJobAsync()).Id);
-        return session.Faults.Count;
+        return session.Faults.Log;
     }
 
     /// <summary>Numéro de la première écriture de ce nom dans un déplacement sans incident.</summary>

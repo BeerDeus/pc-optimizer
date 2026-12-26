@@ -306,6 +306,10 @@ public class UndoServiceTests
 
         public Task<IReadOnlyList<MoveJob>> ListOpenJobsAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
 
+        public Task<Simulation<ClosePlan>> SimulateCloseAsync(Guid jobId, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<ExecutionReport> CloseAsync(ConfirmedPlan<ClosePlan> plan, CancellationToken cancellationToken) => throw new NotSupportedException();
+
         public Task<ExecutionReport> ResumeAsync(Guid jobId, IProgress<OperationProgress>? progress, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task<Simulation<FinalizePlan>> SimulateFinalizeAsync(Guid jobId, CancellationToken cancellationToken) => throw new NotSupportedException();
