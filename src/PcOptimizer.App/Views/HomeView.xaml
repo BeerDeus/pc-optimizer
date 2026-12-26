@@ -1,6 +1,7 @@
 <UserControl x:Class="PcOptimizer.App.Views.HomeView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:elevation="clr-namespace:PcOptimizer.Core.Elevation;assembly=PcOptimizer.Core"
              xmlns:c="clr-namespace:PcOptimizer.App.Controls"
              Focusable="False">
   <ScrollViewer Style="{StaticResource ScrollViewer.Page}">
@@ -80,7 +81,7 @@
         <DockPanel Margin="0,24,0,0" Visibility="{Binding IsElevated, Converter={StaticResource VisibleWhen}}">
           <c:Icon Kind="Shield" Size="18" Margin="0,0,10,0" VerticalAlignment="Top" Foreground="{DynamicResource Brush.TextSecondary}" />
           <TextBlock Style="{StaticResource Text.Caption}" MaxWidth="680" HorizontalAlignment="Left"
-                     Text="PC Optimizer est ouvert en administrateur. Ce n'est pas nécessaire : lancé normalement, il demande l'accord de Windows seulement quand une action l'exige." />
+                     Text="{x:Static elevation:LaunchSafety.RunningElevatedWarning}" />
         </DockPanel>
       </StackPanel>
     </Grid>

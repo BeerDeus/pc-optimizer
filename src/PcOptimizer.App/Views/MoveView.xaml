@@ -102,6 +102,8 @@
                                 Command="{Binding DataContext.ResumeCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
                         <Button Margin="0,0,8,8" c:Ui.Icon="Undo" Content="Revenir en arrière" Visibility="{Binding CanRollBack, Converter={StaticResource VisibleWhen}}"
                                 Command="{Binding DataContext.RollBackCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                        <Button Margin="0,0,8,8" Content="Retirer de la liste…" Visibility="{Binding CanClose, Converter={StaticResource VisibleWhen}}"
+                                Command="{Binding DataContext.CloseCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
                         <Button Margin="0,0,8,8" Style="{StaticResource Button.Quiet}" Content="Afficher le nouvel emplacement" Visibility="{Binding CanShow, Converter={StaticResource VisibleWhen}}"
                                 Command="{Binding DataContext.ShowCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding To}" />
                       </WrapPanel>

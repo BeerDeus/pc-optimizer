@@ -197,6 +197,18 @@ public class MoveViewModelTests
     }
 
     [Fact]
+    public async Task Un_deplacement_sans_issue_se_retire_de_la_liste()
+    {
+        Moves.Jobs.AddRange([FakeMoves.Damaged, FakeMoves.Awaiting]);
+        var screen = await ActivatedAsync();
+        await screen.CloseCommand.ExecuteAsync(screen.OpenJobs.Single(j => j.Job.Id == FakeMoves.Awaiting.Id));
+        Assert.Empty(_dialogs.Shown);
+        await screen.CloseCommand.ExecuteAsync(screen.OpenJobs.Single(j => j.CanClose));
+        Assert.Equal(["retirer"], Moves.Actions);
+        Assert.Single(screen.OpenJobs);
+    }
+
+    [Fact]
     public async Task Liste_illisible_et_simulation_en_erreur_sont_expliquees()
     {
         Moves.JobsError = new IOException("refus");

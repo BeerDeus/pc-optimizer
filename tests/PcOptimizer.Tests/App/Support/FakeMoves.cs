@@ -58,6 +58,7 @@ internal sealed class FakeMoves : IMoveService, IGameDetector
     public static MoveJob Damaged { get; } = Job(MoveStage.Planned, "inconnu", "inconnu", 0) with
     {
         WasInterrupted = true,
+        CanClose = true,
         Problem = "Le journal de ce déplacement est abîmé. Vos fichiers sont à l'ancien emplacement, au nouveau, ou aux deux : ne supprimez rien avant d'avoir comparé les deux dossiers.",
     };
 
@@ -158,6 +159,15 @@ internal sealed class FakeMoves : IMoveService, IGameDetector
 
     public Task<ExecutionReport> RollbackAsync(ConfirmedPlan<RollbackPlan> plan, IProgress<OperationProgress>? progress, CancellationToken cancellationToken) =>
         Finish(plan.Consume().JobId, "revenir");
+
+    public Task<Simulation<ClosePlan>> SimulateCloseAsync(Guid jobId, CancellationToken cancellationToken) =>
+        Task.FromResult(new Simulation<ClosePlan>(new ClosePlan(jobId), new ActionRecap
+        {
+            Title = "Retirer ce déplacement de la liste",
+            Description = "Aucun fichier n'est supprimé.",
+        }));
+
+    public Task<ExecutionReport> CloseAsync(ConfirmedPlan<ClosePlan> plan, CancellationToken cancellationToken) => Finish(plan.Consume().JobId, "retirer");
 
     public Task<IReadOnlyList<InstalledGame>> DetectAsync(CancellationToken cancellationToken) => Task.FromResult(Installed);
 

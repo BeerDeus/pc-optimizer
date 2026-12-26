@@ -18,6 +18,9 @@ public sealed record MoveJobRow(
 
     public bool CanRollBack => Job is { CanRollBack: true, Problem: null };
 
+    /// <summary>Ni la suite ni le retour ne sont possibles : il ne reste qu'à retirer la ligne, sans toucher aux fichiers.</summary>
+    public bool CanClose => Job.CanClose;
+
     /// <summary>Un journal illisible ne dit pas où est la copie.</summary>
     public bool CanShow => To.Contains('\\', StringComparison.Ordinal);
 
@@ -161,6 +164,7 @@ public sealed partial class MoveViewModel : ScreenViewModel
     [NotifyCanExecuteChangedFor(nameof(FinalizeCommand))]
     [NotifyCanExecuteChangedFor(nameof(RollBackCommand))]
     [NotifyCanExecuteChangedFor(nameof(ResumeCommand))]
+    [NotifyCanExecuteChangedFor(nameof(CloseCommand))]
     public partial bool IsBusy { get; private set; }
 
     [ObservableProperty]
@@ -346,6 +350,18 @@ public sealed partial class MoveViewModel : ScreenViewModel
 
         await SimulateAndShowAsync(row, _moves.SimulateRollbackAsync, simulation => Task.FromResult(
             RecapRequest.Create(simulation, "Revenir en arrière", _moves.RollbackAsync) with { InterruptionText = SafeToInterrupt }));
+    }
+
+    [RelayCommand(CanExecute = nameof(IsIdle))]
+    private async Task CloseAsync(MoveJobRow? row)
+    {
+        if (row is not { CanClose: true })
+        {
+            return;
+        }
+
+        await SimulateAndShowAsync(row, _moves.SimulateCloseAsync, simulation => Task.FromResult(
+            RecapRequest.Create(simulation, "Retirer de la liste", (plan, _, token) => _moves.CloseAsync(plan, token))));
     }
 
     /// <summary>Continue une action déjà confirmée avant l'interruption, après avoir rappelé ce qui reste à faire.</summary>
