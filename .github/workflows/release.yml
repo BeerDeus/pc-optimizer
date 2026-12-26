@@ -72,5 +72,11 @@ jobs:
           options=()
           # 0.x et suffixes (-beta…) : pré-version.
           case "$TAG" in v0.*|*-*) options+=(--prerelease) ;; esac
-          gh release create "$TAG" PCOptimizer.exe PCOptimizer.exe.sha256 \
-            --repo "$GITHUB_REPOSITORY" --title "PC Optimizer $TAG" --notes-file notes.md "${options[@]}"
+          # Tag créé depuis la page « Releases » : la Release existe déjà, on la complète.
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "PC Optimizer $TAG" --notes-file notes.md "${options[@]}"
+            gh release upload "$TAG" PCOptimizer.exe PCOptimizer.exe.sha256 --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" PCOptimizer.exe PCOptimizer.exe.sha256 \
+              --repo "$GITHUB_REPOSITORY" --title "PC Optimizer $TAG" --notes-file notes.md "${options[@]}"
+          fi
