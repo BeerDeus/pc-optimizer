@@ -59,7 +59,32 @@ public sealed class FolderNode
 
     public bool AccessDenied { get; set; }
 
-    public string FullPath => Parent is null ? Name : System.IO.Path.Join(Parent.FullPath, Name);
+    /// <summary>Construit sans récursion : l'arborescence peut avoir des milliers de niveaux.</summary>
+    public string FullPath
+    {
+        get
+        {
+            var chain = new Stack<string>();
+            var node = this;
+            for (; node.Parent is not null; node = node.Parent)
+            {
+                chain.Push(node.Name);
+            }
+
+            var path = new System.Text.StringBuilder(node.Name);
+            foreach (var name in chain)
+            {
+                if (path.Length > 0 && path[^1] != '\\')
+                {
+                    path.Append('\\');
+                }
+
+                path.Append(name);
+            }
+
+            return path.ToString();
+        }
+    }
 }
 
 public sealed record ScannedFile(
@@ -76,7 +101,10 @@ public sealed record ScanResult
 {
     public required FolderNode Root { get; init; }
 
-    /// <summary>Fichiers d'au moins <see cref="ScanOptions.TrackedFileMinBytes"/>, du plus gros au plus petit.</summary>
+    /// <summary>
+    /// Fichiers d'au moins <see cref="ScanOptions.TrackedFileMinBytes"/> (taille affichée ou place occupée), triés par
+    /// place occupée décroissante. Un fichier à plusieurs hardlinks n'y figure qu'une fois.
+    /// </summary>
     public required IReadOnlyList<ScannedFile> Files { get; init; }
 
     public long TotalFiles { get; init; }
@@ -90,6 +118,9 @@ public sealed record ScanResult
     public long HardlinkSavedBytes { get; init; }
 
     public int DeniedFolders { get; init; }
+
+    /// <summary>Dossiers illisibles pour une autre raison qu'un refus d'accès (erreur du disque, par exemple).</summary>
+    public int UnreadableFolders { get; init; }
 
     /// <summary>Espace occupé selon Windows ; l'écart avec le total scanné est montré honnêtement.</summary>
     public long? VolumeUsedBytes { get; init; }
@@ -132,10 +163,30 @@ public interface IDuplicateFinder
 /// <summary>Lecture de contenu qui échoue au lieu de déclencher un téléchargement OneDrive.</summary>
 public interface ISafeFileReader
 {
-    /// <exception cref="IOException">Fichier verrouillé, disparu ou en ligne uniquement.</exception>
+    /// <exception cref="IOException">Fichier verrouillé, disparu, lien ou fichier en ligne uniquement.</exception>
+    /// <exception cref="UnauthorizedAccessException">Accès refusé.</exception>
     Stream OpenRead(string path);
+}
+
+/// <summary>État d'un fichier à un instant donné ; sert à détecter une modification ou un remplacement.</summary>
+public readonly record struct FileStamp(long LogicalSize, DateTimeOffset LastWrite, ulong FileId);
+
+public interface IFileStampReader
+{
+    /// <summary>État actuel lu sans ouvrir le contenu ; <c>null</c> si le fichier est absent, illisible, en ligne ou un lien.</summary>
+    FileStamp? ReadStamp(string path);
 }
 
 public readonly record struct TreemapRect(double X, double Y, double Width, double Height);
 
-public sealed record TreemapTile(FolderNode Folder, TreemapRect Bounds, int Depth, bool IsOwnFiles);
+/// <param name="Folder">Dossier représenté ; pour « Autres » et les fichiers directs, le dossier qui les contient.</param>
+/// <param name="Depth">0 pour les éléments directs du dossier affiché.</param>
+/// <param name="IsOwnFiles">Fichiers placés directement dans <paramref name="Folder"/>.</param>
+public sealed record TreemapTile(FolderNode Folder, TreemapRect Bounds, int Depth, bool IsOwnFiles)
+{
+    /// <summary>Regroupement « Autres » des éléments trop petits pour être dessinés.</summary>
+    public bool IsOthers { get; init; }
+
+    /// <summary>Place occupée représentée par la tuile.</summary>
+    public long SizeOnDisk { get; init; }
+}
