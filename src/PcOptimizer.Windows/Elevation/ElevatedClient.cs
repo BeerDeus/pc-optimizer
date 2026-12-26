@@ -13,17 +13,20 @@ public sealed class ElevatedClient : IElevatedClient
     private static readonly TimeSpan ConnectionTimeout = TimeSpan.FromSeconds(30);
 
     private readonly Func<string, Process?> _launch;
+    private readonly Func<string?> _findProblem;
     private readonly ElevatedClientLimits? _limits;
 
     public ElevatedClient()
-        : this(LaunchElevated, null)
+        : this(LaunchElevated, null, LaunchSurroundingsReader.FindProblem)
     {
     }
 
     /// <param name="launch">Lance le travailleur pour ce nom de tube ; remplacé dans les tests, qui n'élèvent jamais leurs droits.</param>
-    internal ElevatedClient(Func<string, Process?> launch, ElevatedClientLimits? limits)
+    /// <param name="findProblem">Dernier contrôle avant l'élévation : une raison rendue interdit de lancer.</param>
+    internal ElevatedClient(Func<string, Process?> launch, ElevatedClientLimits? limits, Func<string?>? findProblem = null)
     {
         _launch = launch;
+        _findProblem = findProblem ?? (static () => null);
         _limits = limits;
     }
 
@@ -45,6 +48,11 @@ public sealed class ElevatedClient : IElevatedClient
         if (cancellationToken.IsCancellationRequested)
         {
             return All(ElevatedStatus.Cancelled, "Annulé avant d'avoir commencé.");
+        }
+
+        if (_findProblem() is { } problem)
+        {
+            return All(ElevatedStatus.Failed, problem);
         }
 
         var name = ElevationPipe.CreateName();

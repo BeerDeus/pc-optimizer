@@ -175,13 +175,12 @@ public sealed class ComponentStoreCleaner(ISystemCommandRunner commands, IUpdate
 
         return code switch
         {
-            // FreedBytes reste inconnu : DISM ne le publie pas. L'espace libre avant et après le montre.
-            Success => new() { Status = ElevatedStatus.Succeeded, ProcessedCount = 1, IsVerified = true },
+            // FreedBytes et IsVerified restent inconnus : DISM ne publie pas le gain et rien n'est remesuré après lui.
+            Success => new() { Status = ElevatedStatus.Succeeded, ProcessedCount = 1 },
             SuccessRebootRequired => new()
             {
                 Status = ElevatedStatus.Succeeded,
                 ProcessedCount = 1,
-                IsVerified = true,
                 Message = "Redémarrez votre PC pour terminer le nettoyage des anciennes mises à jour.",
             },
             _ => new()

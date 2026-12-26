@@ -29,8 +29,8 @@ public sealed class PathGuard : IPathGuard
     private readonly List<string> _systemFolders = [];
     private readonly List<string> _appDataFolders = [];
     private readonly List<string> _ownPaths = [];
-    private readonly string _usersDirectory;
-    private readonly string _userProfile;
+    private readonly List<string> _usersDirectories = [];
+    private readonly List<string> _userProfiles = [];
 
     public PathGuard(ISystemLocationsProvider locations, IPathResolver resolver)
     {
@@ -55,8 +55,8 @@ public sealed class PathGuard : IPathGuard
             AddBoth(_ownPaths, executable);
         }
 
-        _usersDirectory = Require(_locations.UsersDirectory);
-        _userProfile = Require(_locations.UserProfile);
+        AddBoth(_usersDirectories, _locations.UsersDirectory);
+        AddBoth(_userProfiles, _locations.UserProfile);
     }
 
     public GuardVerdict CheckMoveSource(string path) => CheckBoth(path, CheckSource);
@@ -99,7 +99,7 @@ public sealed class PathGuard : IPathGuard
         }
 
         if (ContainsAny(path, _systemFolders) || ContainsAny(path, _appDataFolders)
-            || WindowsPath.IsSameOrUnder(_usersDirectory, path) || WindowsPath.IsSameOrUnder(_userProfile, path))
+            || ContainsAny(path, _usersDirectories) || ContainsAny(path, _userProfiles))
         {
             return new(GuardReason.ContainsProtectedFolder, "Ce dossier contient des éléments indispensables à Windows ou à vos programmes.");
         }
@@ -151,32 +151,39 @@ public sealed class PathGuard : IPathGuard
 
     private GuardVerdict CheckUsers(string path)
     {
+        if (_userProfiles.Find(p => WindowsPath.IsStrictlyUnder(path, p)) is { } profile)
+        {
+            var name = WindowsPath.Segments(path)[WindowsPath.Segments(profile).Length];
+            return string.Equals(name, "AppData", WindowsPath.Comparison) ? AppData()
+                : name.StartsWith("NTUSER", WindowsPath.Comparison)
+                    ? new(GuardReason.ProtectedFile, "Ce fichier contient les réglages de votre session Windows.")
+                : GuardVerdict.Allow;
+        }
+
+        if (_userProfiles.Exists(p => WindowsPath.AreEqual(path, p)))
+        {
+            return new(GuardReason.ContainsProtectedFolder, "Votre dossier personnel entier ne peut pas être déplacé. Choisissez un dossier précis.");
+        }
+
         // Un dossier « Users » existe aussi sur un éventuel second Windows : même protection sur tous les disques.
         var segments = WindowsPath.Segments(path);
-        var underUsers = WindowsPath.IsSameOrUnder(path, _usersDirectory);
-        var underForeignUsers = !underUsers && string.Equals(segments[0], "Users", WindowsPath.Comparison);
-        if (!underUsers && !underForeignUsers)
+        string[] inside;
+        if (_usersDirectories.Find(u => WindowsPath.IsSameOrUnder(path, u)) is { } users)
+        {
+            inside = segments[WindowsPath.Segments(users).Length..];
+        }
+        else if (string.Equals(segments[0], "Users", WindowsPath.Comparison))
+        {
+            inside = segments[1..];
+        }
+        else
         {
             return GuardVerdict.Allow;
         }
 
-        var inside = underUsers ? segments[WindowsPath.Segments(_usersDirectory).Length..] : segments[1..];
         if (inside.Length >= 2 && string.Equals(inside[1], "AppData", WindowsPath.Comparison))
         {
             return AppData();
-        }
-
-        if (WindowsPath.IsStrictlyUnder(path, _userProfile))
-        {
-            var name = WindowsPath.Segments(path)[WindowsPath.Segments(_userProfile).Length];
-            return name.StartsWith("NTUSER", WindowsPath.Comparison)
-                ? new(GuardReason.ProtectedFile, "Ce fichier contient les réglages de votre session Windows.")
-                : GuardVerdict.Allow;
-        }
-
-        if (WindowsPath.AreEqual(path, _userProfile))
-        {
-            return new(GuardReason.ContainsProtectedFolder, "Votre dossier personnel entier ne peut pas être déplacé. Choisissez un dossier précis.");
         }
 
         var isPublicContent = inside.Length >= 3 && string.Equals(inside[0], "Public", WindowsPath.Comparison);

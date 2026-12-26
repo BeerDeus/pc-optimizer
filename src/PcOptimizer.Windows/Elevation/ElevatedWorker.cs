@@ -57,8 +57,9 @@ public static class ElevatedWorker
     {
         var locations = new WindowsSystemLocations();
         var files = new WindowsCleanupFileSystem();
-        var engine = new CleanupEngine(files, new PathGuard(locations, new WindowsPathResolver()), locations);
-        var commands = new WindowsSystemCommands();
+        var guard = new PathGuard(locations, new WindowsPathResolver());
+        var engine = new CleanupEngine(files, guard, locations);
+        var commands = new WindowsSystemCommands(new ScratchFolderCleaner(files, guard));
         var updates = new WindowsUpdateActivity();
         return
         [
@@ -86,7 +87,9 @@ public static class ElevatedWorker
             return ExitCode.Unreachable;
         }
 
-        if (ElevationPipe.ServerProcessId(pipe) is not { } parent || !ProgramIdentity.IsSameProgram(parent))
+        // Gardé ouvert jusqu'à la fin : tant que ce handle existe, ce numéro de processus ne peut pas être réattribué.
+        using var parent = ElevationPipe.ServerProcessId(pipe) is { } id ? ProgramIdentity.OpenIfSameProgram(id) : null;
+        if (parent is null)
         {
             return ExitCode.UntrustedParent;
         }
@@ -106,15 +109,15 @@ public static class ElevatedWorker
             return ExitCode.InvalidArguments;
         }
 
+        // Avant tout autre appel à Windows, y compris ceux que .NET ferait pour nous.
+        if (!NativeLibraryHardening.TryApply())
+        {
+            return ExitCode.HardeningFailed;
+        }
+
         if (!Environment.IsPrivilegedProcess)
         {
             return ExitCode.NotElevated;
-        }
-
-        // À partir d'ici, une DLL sans chemin complet n'est plus cherchée que dans System32.
-        if (!ElevationNative.SetDefaultDllDirectories(ElevationNative.LibrarySearchSystem32))
-        {
-            return ExitCode.HardeningFailed;
         }
 
         return Task.Run(() => ServeAsync(pipeName, () => [.. CreateSystemHandlers(), .. otherHandlers?.Invoke() ?? []]))

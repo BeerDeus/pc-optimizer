@@ -15,7 +15,7 @@ public static class ShellFactory
         var operations = new OperationHost(log);
         var session = new DiagnosticSession(services.DiagnosticCollector, services.VerdictEngine, services.Elevated, operations);
         var shell = new ShellViewModel(features, operations, services.LocationOpener, log);
-        shell.Register(ScreenId.Home, () => new HomeViewModel(services.Storage, services.PriorityActions, session, shell, log));
+        shell.Register(ScreenId.Home, () => new HomeViewModel(services.Storage, services.PriorityActions, session, shell, services.Elevated, log));
         shell.Register(ScreenId.Diagnostic, () => new DiagnosticViewModel(
             session, services.ReportExporter, services.Elevated, services.FileDialogs, services.LocationOpener, shell, log));
         shell.Register(ScreenId.Settings, () => new SettingsViewModel(settings, features, services.LocationOpener, log));

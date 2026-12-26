@@ -47,7 +47,7 @@ public sealed class DiagnosticSession(
             };
             if (status is ElevatedStatus.Succeeded or ElevatedStatus.Partial)
             {
-                await PublishAsync(DeepDataMerger.Merge(latest.Snapshot, response!.DeepDiagnostics!), token);
+                await PublishAsync(DiskHealthEvaluator.Merge(latest.Snapshot, response!.DeepDiagnostics!), token);
             }
         });
         return (operation, status);

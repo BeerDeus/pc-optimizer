@@ -88,6 +88,7 @@ public static class DirectoryInfoParser
             // ReFS renvoie -1 quand l'identifiant réel ne tient pas sur 64 bits.
             FileId = fileId == ulong.MaxValue ? 0 : fileId,
             IsLink = traits.IsLink,
+            ReparseTag = (attributes & EntryClassifier.AttributeReparsePoint) != 0 ? reparseTag : null,
             IsCloudOnly = traits.IsCloudOnly,
             IsHidden = (attributes & EntryClassifier.AttributeHidden) != 0,
             IsSystem = (attributes & EntryClassifier.AttributeSystem) != 0,

@@ -44,7 +44,7 @@ public class WindowTests
         var refused = shell.ShowRecapAsync(Recaps.Reversible);
         await WpfHost.IdleAsync();
         PressEscape(window);
-        Assert.Null(await refused);
+        Assert.Null(await refused.WaitAsync(TimeSpan.FromSeconds(10)));
         await WpfHost.IdleAsync();
         Assert.Equal(Visibility.Collapsed, Find<RecapDialog>(window).Visibility);
 
@@ -64,7 +64,7 @@ public class WindowTests
         release.SetResult();
         await Wait.UntilAsync(() => shell.Dialog.Stage == RecapStage.Finished);
         shell.Dialog.CloseCommand.Execute(null);
-        Assert.NotNull(await running);
+        Assert.NotNull(await running.WaitAsync(TimeSpan.FromSeconds(10)));
     });
 
     [Fact]

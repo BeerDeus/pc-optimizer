@@ -1,6 +1,6 @@
 using PcOptimizer.Windows.Interop;
 
-namespace PcOptimizer.Windows.Scanning;
+namespace PcOptimizer.Windows.FileSystem;
 
 /// <summary>
 /// Demande à Windows de ne pas déguiser les fichiers OneDrive en fichiers ordinaires, sur le thread courant

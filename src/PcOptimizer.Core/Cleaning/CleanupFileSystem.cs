@@ -7,8 +7,11 @@ public sealed record CleanupEntry
 
     public required bool IsDirectory { get; init; }
 
-    /// <summary>Junction, lien symbolique, point de montage, ou lien de nature indéterminée : jamais suivi.</summary>
+    /// <summary>Junction, lien symbolique ou point de montage : jamais suivi.</summary>
     public bool IsLink { get; init; }
+
+    /// <summary>Windows n'a pas dit s'il s'agit d'un lien : ni parcouru, ni supprimé, ni supposé vide.</summary>
+    public bool IsUnidentified { get; init; }
 
     /// <summary>Contenu en ligne : jamais ouvert ni listé.</summary>
     public bool IsCloudOnly { get; init; }
@@ -19,6 +22,9 @@ public sealed record CleanupEntry
 
     public DateTimeOffset Created { get; init; }
 }
+
+/// <param name="FinalPath">Chemin réel du dossier listé, lu sur le handle qui a servi à le lister.</param>
+public sealed record CleanupFolder(string FinalPath, IReadOnlyList<CleanupEntry> Entries);
 
 public enum CleanupAccess
 {
@@ -51,6 +57,12 @@ public interface ICleanupHandle : IDisposable
 
     DateTimeOffset Created { get; }
 
+    /// <summary>
+    /// Dernier changement noté par le système de fichiers lui-même (contenu, dates, nom, emplacement). Contrairement aux
+    /// deux autres dates, un installateur qui restaure les dates d'origine ne la recule pas. <c>null</c> = inconnu.
+    /// </summary>
+    DateTimeOffset? Changed { get; }
+
     /// <summary>Nombre de noms du fichier : l'espace n'est libéré qu'avec le dernier.</summary>
     uint LinkCount { get; }
 
@@ -70,7 +82,8 @@ public interface ICleanupHandle : IDisposable
 /// </remarks>
 public interface ICleanupFileSystem
 {
-    IReadOnlyList<CleanupEntry> List(string directory);
+    /// <summary>L'appelant doit vérifier <see cref="CleanupFolder.FinalPath"/> : un dossier parent a pu devenir un lien.</summary>
+    CleanupFolder List(string directory);
 
     /// <summary><c>null</c> si l'élément n'existe pas.</summary>
     CleanupEntry? Find(string path);

@@ -42,14 +42,17 @@ public class BackupPrivilegesTests
             Assert.True(File.Exists(file));
 
             Skip.IfNot(Environment.IsPrivilegedProcess, "Suite réservée à un processus administrateur.");
-            using (new BackupPrivileges().Enable())
+            using (new BackupPrivileges().EnableReading())
             {
                 Assert.Equal(1, pc.Engine.Measure(CleanupCategoryId.WindowsOld, null, null, default).Files);
+
+                // Mesurer ne donne pas le droit de supprimer.
+                Assert.Equal(0, pc.Engine.Clean(CleanupCategoryId.WindowsOld, null, null, default).DeletedFiles);
             }
 
             // Les droits ne survivent pas au bloc.
             Assert.True(pc.Engine.Measure(CleanupCategoryId.WindowsOld, null, null, default).IsIncomplete);
-            using (new BackupPrivileges().Enable())
+            using (new BackupPrivileges().EnableDeletion())
             {
                 run = pc.Engine.Clean(CleanupCategoryId.WindowsOld, null, null, default);
             }

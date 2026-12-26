@@ -34,7 +34,8 @@ public sealed class PinnedEntry : IDisposable
 
     private readonly SafeFileHandle _handle;
 
-    private PinnedEntry(SafeFileHandle handle, string finalPath, FileNative.ByHandleFileInformation info, uint reparseTag)
+    private PinnedEntry(
+        SafeFileHandle handle, string finalPath, FileNative.ByHandleFileInformation info, uint reparseTag, DateTime? changeTime)
     {
         _handle = handle;
         FinalPath = finalPath;
@@ -46,6 +47,7 @@ public sealed class PinnedEntry : IDisposable
         VolumeSerial = info.VolumeSerial;
         FileId = ((ulong)info.IndexHigh << 32) | info.IndexLow;
         ReparseTag = reparseTag;
+        ChangeTimeUtc = changeTime;
     }
 
     /// <summary>Chemin réel, sans préfixe « \\?\ ». Pour un lien, le chemin du lien lui-même.</summary>
@@ -58,6 +60,12 @@ public sealed class PinnedEntry : IDisposable
     public DateTime LastWriteUtc { get; }
 
     public DateTime CreationUtc { get; }
+
+    /// <summary>
+    /// Dernier changement noté par NTFS lui-même : contenu, attributs, dates, nom ou emplacement. Restaurer d'anciennes
+    /// dates ne la recule pas. <c>null</c> si le système de fichiers ne la tient pas.
+    /// </summary>
+    public DateTime? ChangeTimeUtc { get; }
 
     public uint LinkCount { get; }
 
@@ -91,6 +99,8 @@ public sealed class PinnedEntry : IDisposable
             access |= FileNative.Delete;
         }
 
+        // Sans cela, Windows peut présenter un fichier OneDrive « en ligne uniquement » comme un fichier ordinaire.
+        using var placeholders = PlaceholderScope.Expose();
         var handle = FileNative.CreateFile(
             ExtendedPath.Add(path),
             access,
@@ -130,7 +140,7 @@ public sealed class PinnedEntry : IDisposable
 
             var final = FileNative.FinalPath(handle)
                 ?? throw new IOException("Emplacement réel illisible : " + path);
-            return new PinnedEntry(handle, ExtendedPath.Remove(final), info, tag);
+            return new PinnedEntry(handle, ExtendedPath.Remove(final), info, tag, ReadChangeTime(handle));
         }
         catch
         {
@@ -181,6 +191,16 @@ public sealed class PinnedEntry : IDisposable
             FileNative.ErrorAccessDenied => new UnauthorizedAccessException($"{message} : {path}"),
             _ => new IOException($"{message} : {path}", unchecked((int)0x8007_0000) | error),
         };
+    }
+
+    private static unsafe DateTime? ReadChangeTime(SafeFileHandle handle)
+    {
+        MoveNative.BasicInformation info;
+        return FileNative.GetFileInformationByHandleEx(
+            handle, MoveNative.FileBasicInfo, &info, (uint)sizeof(MoveNative.BasicInformation))
+            && info.Change > 0 && info.Change <= DateTime.MaxValue.ToFileTimeUtc()
+            ? DateTime.FromFileTimeUtc(info.Change)
+            : null;
     }
 
     /// <summary>Date NTFS ; une valeur absurde, possible sur un fichier abîmé, ne doit pas faire échouer la lecture.</summary>

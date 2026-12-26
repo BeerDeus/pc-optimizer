@@ -17,7 +17,7 @@ public sealed class WindowsOldCleaner(
             return new() { Bytes = 0, Files = 0, PersonalFileCount = 0, PersonalFileBytes = 0 };
         }
 
-        using (privileges.Enable())
+        using (privileges.EnableReading())
         {
             var measure = CategoryMeasurements.From(
                 engine.Measure(CleanupCategoryId.WindowsOld, null, progress, cancellationToken));
@@ -38,7 +38,7 @@ public sealed class WindowsOldCleaner(
             return new() { Status = ElevatedStatus.Succeeded, FreedBytes = 0, IsVerified = true };
         }
 
-        using (privileges.Enable())
+        using (privileges.EnableDeletion())
         {
             if (PersonalFiles.Find(files, Root + @"\Users", cancellationToken) is not { } personal)
             {
@@ -64,10 +64,13 @@ public sealed class WindowsOldCleaner(
     public static string Describe(int? count, long? bytes) => count switch
     {
         null => "Les anciens dossiers personnels de Windows.old n'ont pas pu être lus en entier.",
-        0 => "Aucun ancien document trouvé dans Windows.old\\Users.",
+        0 => "Aucun document trouvé dans Windows.old\\Users. " + ProgramDataNotice,
         { } found => $"Windows.old\\Users contient {Files(found)} ({Format.Size(bytes)}). "
-            + "Copiez ceux que vous voulez garder avant de continuer.",
+            + "Copiez ceux que vous voulez garder avant de continuer. " + ProgramDataNotice,
     };
+
+    private const string ProgramDataNotice =
+        "Les données de vos anciens programmes (courriers, mots de passe enregistrés) ne sont pas toutes comptées.";
 
     private static string Files(int count) =>
         count > 1 ? Format.Count(count) + " anciens fichiers personnels" : "1 ancien fichier personnel";
@@ -75,17 +78,33 @@ public sealed class WindowsOldCleaner(
     private static ElevatedResponse Refuse(string message) => new() { Status = ElevatedStatus.Failed, Message = message };
 }
 
-/// <summary>Compte les documents d'anciens profils, sans les réglages de programmes ni les éléments créés par Windows.</summary>
+/// <summary>
+/// Compte les documents d'anciens profils, et dans les données de programmes les courriers, marque-pages, mots de passe et
+/// pense-bêtes les plus courants. Les autres données de programmes ne sont pas comptées, ce qui est dit à l'utilisateur.
+/// </summary>
 internal static class PersonalFiles
 {
+    private const int ProfileDepth = 1;
+
+    /// <summary>Dossiers de données de programmes ; les deux derniers sont ceux de Windows XP.</summary>
+    private static readonly HashSet<string> DataFolders = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "AppData", "Application Data", "Local Settings",
+    };
+
     private static readonly HashSet<string> TechnicalFolders = new(StringComparer.OrdinalIgnoreCase)
     {
-        "AppData", "Application Data", "Local Settings", "IntelGraphicsProfiles", "MicrosoftEdgeBackups",
+        "IntelGraphicsProfiles", "MicrosoftEdgeBackups",
     };
 
     private static readonly HashSet<string> TechnicalProfiles = new(StringComparer.OrdinalIgnoreCase)
     {
         "Default", "Default User", "All Users",
+    };
+
+    private static readonly HashSet<string> FirefoxFiles = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "places.sqlite", "logins.json", "key3.db", "key4.db", "formhistory.sqlite",
     };
 
     /// <returns><c>null</c> si une partie est illisible : on ne peut alors rien affirmer.</returns>
@@ -95,18 +114,33 @@ internal static class PersonalFiles
         long bytes = 0;
         try
         {
-            if (files.Find(users) is not { IsDirectory: true, IsLink: false })
+            switch (files.Find(users))
             {
-                return (0, 0);
+                case null:
+                    return (0, 0);
+                case not { IsDirectory: true, IsLink: false, IsUnidentified: false }:
+                    return null;
             }
 
-            var pending = new Stack<(string Path, int Depth)>();
-            pending.Push((users, 0));
+            var pending = new Stack<(string Path, int Depth, bool IsData)>();
+            pending.Push((users, 0, false));
             while (pending.TryPop(out var folder))
             {
-                foreach (var entry in files.List(folder.Path))
+                var listed = files.List(folder.Path);
+                if (!WindowsPath.TryNormalize(listed.FinalPath, out var final) || !WindowsPath.AreEqual(final, folder.Path))
+                {
+                    return null;
+                }
+
+                foreach (var entry in listed.Entries)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
+                    if (entry.IsUnidentified)
+                    {
+                        return null;
+                    }
+
+                    var path = folder.Path + '\\' + entry.Name;
                     if (entry.IsLink || entry.IsCloudOnly)
                     {
                         continue;
@@ -114,16 +148,17 @@ internal static class PersonalFiles
 
                     if (!entry.IsDirectory)
                     {
-                        if (IsPersonal(entry.Name))
+                        if (folder.IsData ? IsPersonalData(path, entry.Name) : IsPersonal(entry.Name))
                         {
                             count++;
                             bytes += entry.Size;
                         }
                     }
                     else if (!(folder.Depth == 0 && TechnicalProfiles.Contains(entry.Name))
-                        && !(folder.Depth == 1 && TechnicalFolders.Contains(entry.Name)))
+                        && !(folder.Depth == ProfileDepth && TechnicalFolders.Contains(entry.Name)))
                     {
-                        pending.Push((folder.Path + '\\' + entry.Name, folder.Depth + 1));
+                        pending.Push((path, folder.Depth + 1,
+                            folder.IsData || (folder.Depth == ProfileDepth && DataFolders.Contains(entry.Name))));
                     }
                 }
             }
@@ -141,4 +176,14 @@ internal static class PersonalFiles
         && !name.Equals("desktop.ini", StringComparison.OrdinalIgnoreCase)
         && !name.Equals("Thumbs.db", StringComparison.OrdinalIgnoreCase)
         && !name.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsPersonalData(string path, string name) =>
+        name.EndsWith(".pst", StringComparison.OrdinalIgnoreCase)
+        || name.EndsWith(".ost", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("StickyNotes.snt", StringComparison.OrdinalIgnoreCase)
+        || (name.StartsWith("plum.sqlite", StringComparison.OrdinalIgnoreCase) && Contains(path, "MicrosoftStickyNotes"))
+        || Contains(path, @"\Thunderbird\Profiles\")
+        || (FirefoxFiles.Contains(name) && Contains(path, @"\Mozilla\Firefox\Profiles\"));
+
+    private static bool Contains(string path, string part) => path.Contains(part, StringComparison.OrdinalIgnoreCase);
 }

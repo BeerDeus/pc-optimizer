@@ -50,8 +50,9 @@ public sealed class CleanupService : ICleanupService
     public Task<IReadOnlyList<CategoryAnalysis>> AnalyzeAsync(
         IProgress<OperationProgress>? progress, CancellationToken cancellationToken) =>
         Task.Run<IReadOnlyList<CategoryAnalysis>>(
-            () =>
+            async () =>
             {
+                var storage = await ReadStorageAsync(cancellationToken).ConfigureAwait(false);
                 var results = new List<CategoryAnalysis>();
                 foreach (var category in CleanupCatalog.All)
                 {
@@ -59,7 +60,8 @@ public sealed class CleanupService : ICleanupService
                     var fraction = (double)results.Count / CleanupCatalog.All.Count;
                     var message = "Analyse : " + category.Name;
                     progress?.Report(new(fraction, message));
-                    results.Add(Analyze(category, step => progress?.Report(new(fraction, message, step.CurrentPath)), cancellationToken));
+                    results.Add(Analyze(
+                        category, storage, step => progress?.Report(new(fraction, message, step.CurrentPath)), cancellationToken));
                 }
 
                 return results;
@@ -124,7 +126,7 @@ public sealed class CleanupService : ICleanupService
                 .. createRestorePoint
                     ? [new RecapLine("Point de restauration", "Créé avant de commencer. " + RestorePointCreator.Scope)]
                     : Array.Empty<RecapLine>(),
-                .. chosen.Select(a => new RecapLine(a.Category.Name, Format.Size(a.EstimatedBytes), a.Category.Risk)),
+                .. chosen.SelectMany(Describe),
             ],
             EstimatedGainBytes = known.Count == 0 ? null : known.Sum(a => a.EstimatedBytes ?? 0),
             Risk = categories.Select(c => c.Risk).DefaultIfEmpty().Max(),
@@ -193,14 +195,15 @@ public sealed class CleanupService : ICleanupService
         return HistoryRecorder.Record(_services.History, report, HistoryKind.Cleanup, null, freeBefore, freeAfter);
     }
 
-    private CategoryAnalysis Analyze(CleanupCategory category, Action<CleanupStep> step, CancellationToken cancellationToken)
+    private CategoryAnalysis Analyze(
+        CleanupCategory category, StorageSnapshot? storage, Action<CleanupStep> step, CancellationToken cancellationToken)
     {
         try
         {
             return category.Id switch
             {
                 CleanupCategoryId.BrowserCache => AnalyzeBrowsers(category, step, cancellationToken),
-                CleanupCategoryId.RecycleBin => AnalyzeRecycleBin(category),
+                CleanupCategoryId.RecycleBin => AnalyzeRecycleBin(category, storage),
                 CleanupCategoryId.WindowsOld => _services.Files.Find(SystemRoot.TrimEnd('\\') + @"\Windows.old") is null
                     ? Empty(category)
                     : Unknown(category),
@@ -254,20 +257,45 @@ public sealed class CleanupService : ICleanupService
             : analysis with { Note = note ?? analysis.Note };
     }
 
-    private CategoryAnalysis AnalyzeRecycleBin(CleanupCategory category)
+    private CategoryAnalysis AnalyzeRecycleBin(CleanupCategory category, StorageSnapshot? storage)
     {
-        var usage = _services.RecycleBin.Query().Where(u => u.Items > 0).ToList();
-        return usage.Count == 0 ? Empty(category) : new()
+        var filled = _services.RecycleBin.Query().Where(u => u.Items > 0).ToList();
+        var bins = filled.Where(u => IsInternal(storage, u.Root)).ToList();
+        var ignored = filled.Except(bins).Select(u => Drive(u.Root)).ToList();
+        var note = ignored.Count == 0
+            ? null
+            : $"Corbeille non prise en compte sur {string.Join(", ", ignored)} : disque externe, ou de nature inconnue.";
+        if (bins.Count == 0)
+        {
+            return note is null
+                ? Empty(category)
+                : new() { Category = category, Availability = CategoryAvailability.Blocked, Note = note };
+        }
+
+        return new()
         {
             Category = category,
             Availability = CategoryAvailability.Available,
-            EstimatedBytes = usage.Sum(u => u.Bytes),
-            ItemCount = (int)Math.Min(int.MaxValue, usage.Sum(u => u.Items)),
-            Note = usage.Count > 1
-                ? string.Join(", ", usage.Select(u => $"{u.Root.TrimEnd('\\')} {Format.Size(u.Bytes)}"))
-                : null,
+            EstimatedBytes = bins.Sum(u => u.Bytes),
+            ItemCount = (int)Math.Min(int.MaxValue, bins.Sum(u => u.Items)),
+            Note = note,
+            RecycleBins = bins,
         };
     }
+
+    /// <summary>Un disque USB peut appartenir à quelqu'un d'autre ou servir de sauvegarde. Dans le doute, il est exclu.</summary>
+    private static bool IsInternal(StorageSnapshot? storage, string root)
+    {
+        if (storage?.Volumes.FirstOrDefault(v => WindowsPath.AreEqual(v.Root, root)) is not { Kind: VolumeKind.Fixed, DiskNumbers: { Count: > 0 } numbers })
+        {
+            return false;
+        }
+
+        return numbers.All(n => storage.Disks.FirstOrDefault(d => d.Number == n) is
+            { IsRemovable: false, Bus: not (BusKind.Unknown or BusKind.Usb or BusKind.Sd) });
+    }
+
+    private static string Drive(string root) => root.TrimEnd('\\');
 
     private static CategoryAnalysis FromMeasure(CleanupCategory category, CleanupMeasure measure) => new()
     {
@@ -312,6 +340,14 @@ public sealed class CleanupService : ICleanupService
             : $"{names} est ouvert, parfois en arrière-plan : fermez-le pour vider son cache.";
     }
 
+    /// <summary>Une ligne par catégorie ; pour la Corbeille, une par disque.</summary>
+    private static IEnumerable<RecapLine> Describe(CategoryAnalysis analysis) => analysis.RecycleBins is { Count: > 0 } bins
+        ? bins.Select(b => new RecapLine(
+            $"{analysis.Category.Name} du disque {Drive(b.Root)}",
+            $"{Format.Size(b.Bytes)}, {Format.Count(b.Items)} élément{(b.Items > 1 ? "s" : string.Empty)}",
+            analysis.Category.Risk))
+        : [new RecapLine(analysis.Category.Name, Format.Size(analysis.EstimatedBytes), analysis.Category.Risk)];
+
     private void AddHealth(StorageSnapshot? storage, List<CategoryAnalysis> chosen, List<string> blockers, List<string> warnings)
     {
         var volume = storage?.FindVolume(SystemRoot);
@@ -330,12 +366,11 @@ public sealed class CleanupService : ICleanupService
                 break;
         }
 
-        if (storage is not null && chosen.Exists(a => a.Category.Id == CleanupCategoryId.RecycleBin))
-        {
-            blockers.AddRange(storage.Volumes
-                .Where(v => v.Kind == VolumeKind.Fixed && v != volume && storage.HealthOf(v) == HealthState.Unhealthy)
-                .Select(v => $"Le disque {v.Root.TrimEnd('\\')} annonce une panne : décochez la Corbeille et sauvegardez ses fichiers."));
-        }
+        blockers.AddRange(chosen
+            .SelectMany(a => a.RecycleBins ?? [])
+            .Select(b => storage?.FindVolume(b.Root))
+            .Where(v => v is not null && v != volume && storage!.HealthOf(v) == HealthState.Unhealthy)
+            .Select(v => $"Le disque {Drive(v!.Root)} annonce une panne : décochez la Corbeille et sauvegardez ses fichiers."));
     }
 
     private static void AddAvailability(List<CategoryAnalysis> chosen, List<string> blockers, List<string> warnings)
@@ -358,14 +393,18 @@ public sealed class CleanupService : ICleanupService
                 {
                     blockers.Add($"{name} : mesurez d'abord cette catégorie en administrateur, pour savoir si elle contient d'anciens fichiers personnels.");
                 }
-                else if (personal > 0)
+                else
                 {
                     warnings.Add(WindowsOldCleaner.Describe(personal, analysis.PersonalFileBytes));
                 }
 
                 warnings.Add("Vous ne pourrez plus revenir à la version précédente de Windows.");
             }
-            else if (analysis is { Category.Id: CleanupCategoryId.BrowserCache, Note: { } note })
+            else if (analysis is { Category.Id: CleanupCategoryId.RecycleBin, RecycleBins: null })
+            {
+                blockers.Add($"{name} : relancez l'analyse pour connaître son contenu disque par disque.");
+            }
+            else if (analysis is { Category.Id: CleanupCategoryId.BrowserCache or CleanupCategoryId.RecycleBin, Note: { } note })
             {
                 warnings.Add(note);
             }
@@ -405,7 +444,10 @@ public sealed class CleanupService : ICleanupService
         var offset = createRestorePoint ? 1 : 0;
         for (var i = 0; i < categories.Count; i++)
         {
-            results.Add(CategoryResult.From(categories[i].Category.Name, responses[i + offset]));
+            results.Add(CategoryResult.From(categories[i].Category.Name, responses[i + offset]) with
+            {
+                IsWindowsTool = categories[i].Category.Id == CleanupCategoryId.ComponentStore,
+            });
         }
 
         return message;
@@ -467,39 +509,55 @@ public sealed class CleanupService : ICleanupService
     private CategoryResult EmptyRecycleBin(CategoryAnalysis analysis)
     {
         var name = analysis.Category.Name;
-        var before = _services.RecycleBin.Query();
-
-        // Définitif : ce qui a été jeté après le récapitulatif n'a jamais été confirmé.
-        if (before.Sum(u => u.Items) > (analysis.ItemCount ?? 0) || before.Sum(u => u.Bytes) > (analysis.EstimatedBytes ?? 0))
-        {
-            return new(name)
-            {
-                IsFailed = true,
-                Issues = [new(name, "Son contenu a changé depuis l'analyse : elle n'a pas été vidée. Relancez l'analyse.")],
-            };
-        }
-
         var issues = new List<ActionIssue>();
-        foreach (var usage in before.Where(u => u.Items > 0))
+        long freed = 0;
+        long processed = 0;
+        var isVerified = true;
+        var attempts = 0;
+        foreach (var planned in analysis.RecycleBins ?? [])
         {
+            var item = $"{name} ({Drive(planned.Root)})";
+
+            // Définitif : relu juste avant, et seul le contenu exact montré à l'utilisateur peut disparaître.
+            if (Find(planned.Root) is not { } before || before.Items != planned.Items || before.Bytes != planned.Bytes)
+            {
+                issues.Add(new(item, "Son contenu a changé depuis l'analyse : elle n'a pas été vidée. Relancez l'analyse."));
+                continue;
+            }
+
+            attempts++;
             try
             {
-                _services.RecycleBin.Empty(usage.Root);
+                _services.RecycleBin.Empty(planned.Root);
             }
             catch (IOException e)
             {
-                issues.Add(new($"{name} ({usage.Root.TrimEnd('\\')})", "Windows n'a pas pu la vider entièrement. " + e.Message));
+                issues.Add(new(item, "Windows n'a pas pu la vider entièrement. " + e.Message));
             }
+
+            // Un disque devenu illisible n'est pas un disque vidé.
+            if (Find(planned.Root) is not { } after)
+            {
+                isVerified = false;
+                continue;
+            }
+
+            freed += Math.Max(0, before.Bytes - after.Bytes);
+            processed += Math.Max(0, before.Items - after.Items);
+            isVerified &= after.Items == 0;
         }
 
-        var after = _services.RecycleBin.Query();
         return new(name)
         {
-            Freed = Math.Max(0, before.Sum(u => u.Bytes) - after.Sum(u => u.Bytes)),
-            Processed = (int)Math.Clamp(before.Sum(u => u.Items) - after.Sum(u => u.Items), 0, int.MaxValue),
+            Freed = attempts == 0 ? null : freed,
+            Processed = (int)Math.Min(int.MaxValue, processed),
             Issues = issues,
-            IsVerified = after.Sum(u => u.Items) == 0,
+            IsFailed = attempts == 0,
+            IsVerified = isVerified,
         };
+
+        RecycleBinUsage? Find(string root) =>
+            _services.RecycleBin.Query().FirstOrDefault(u => WindowsPath.AreEqual(u.Root, root));
     }
 
     private ExecutionReport BuildReport(
@@ -573,15 +631,31 @@ public sealed class CleanupService : ICleanupService
             && freeBefore.TryGetValue(SystemRoot, out var before) && freeAfter.TryGetValue(SystemRoot, out var after)
             ? $" Espace libre sur {drive} : {Format.Size(before)} avant, {Format.Size(after)} après."
             : string.Empty;
-        var done = categories.Where(r => r.IsDone).ToList();
-        if (done.Count == 0 || done.Exists(r => r.IsVerified is null))
+        if (categories.Exists(r => !r.IsDone))
+        {
+            return new(VerificationState.NotVerifiable,
+                "Le nettoyage n'est pas allé au bout : le résultat n'a pas pu être contrôlé en entier." + space);
+        }
+
+        if (categories.Exists(r => r.IsVerified == false))
+        {
+            return new(VerificationState.Mismatch, "Après une nouvelle mesure, il reste plus d'éléments que prévu." + space);
+        }
+
+        if (categories.Exists(r => r is { IsVerified: null, IsWindowsTool: false }))
         {
             return new(VerificationState.NotVerifiable, "Une partie du résultat n'a pas pu être contrôlée." + space);
         }
 
-        return done.Exists(r => r.IsVerified == false)
-            ? new(VerificationState.Mismatch, "Après une nouvelle mesure, il reste plus d'éléments que prévu." + space)
-            : new(VerificationState.Verified, "Nouvelle mesure faite : il ne reste que les éléments signalés." + space);
+        if (!categories.Exists(r => r.IsWindowsTool))
+        {
+            return new(VerificationState.Verified, "Nouvelle mesure faite : il ne reste que les éléments signalés." + space);
+        }
+
+        const string tool = "Anciennes mises à jour : l'outil de Windows annonce avoir terminé, mais le résultat n'a pas été remesuré.";
+        return new(VerificationState.NotVerifiable, (categories.Count > 1
+            ? tool + " Pour le reste, il ne reste que les éléments signalés."
+            : tool) + space);
     }
 
     private async Task<StorageSnapshot?> ReadStorageAsync(CancellationToken cancellationToken)
@@ -629,6 +703,9 @@ public sealed class CleanupService : ICleanupService
         public bool IsDeclined { get; init; }
 
         public bool IsRestorePoint { get; init; }
+
+        /// <summary>Fait par un outil de Windows, dont l'effet n'est pas remesuré.</summary>
+        public bool IsWindowsTool { get; init; }
 
         public bool? IsVerified { get; init; }
 
