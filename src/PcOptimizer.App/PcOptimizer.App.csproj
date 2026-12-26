@@ -19,6 +19,8 @@
     <InvariantGlobalization>false</InvariantGlobalization>
     <!-- DOTNET_STARTUP_HOOKS permettrait d'injecter du code dans le processus administrateur. -->
     <StartupHookSupport>false</StartupHookSupport>
+    <!-- Sans EventSource, .NET n'ouvre pas de DLL ni de canal de suivi au démarrage du processus administrateur. -->
+    <EventSourceSupport>false</EventSourceSupport>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="PcOptimizer.Tests" />

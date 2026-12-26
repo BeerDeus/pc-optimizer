@@ -19,8 +19,15 @@ public sealed class CleanupEngine
     private readonly IPathGuard _guard;
     private readonly ISystemLocationsProvider _locations;
     private readonly TimeProvider _time;
+    private readonly Func<TimeSpan> _uptime;
 
-    public CleanupEngine(ICleanupFileSystem files, IPathGuard guard, ISystemLocationsProvider locations, TimeProvider? time = null)
+    /// <param name="uptime">Durée depuis le dernier démarrage de Windows ; lue sur le système par défaut.</param>
+    public CleanupEngine(
+        ICleanupFileSystem files,
+        IPathGuard guard,
+        ISystemLocationsProvider locations,
+        TimeProvider? time = null,
+        Func<TimeSpan>? uptime = null)
     {
         ArgumentNullException.ThrowIfNull(files);
         ArgumentNullException.ThrowIfNull(guard);
@@ -29,6 +36,7 @@ public sealed class CleanupEngine
         _guard = guard;
         _locations = locations;
         _time = time ?? TimeProvider.System;
+        _uptime = uptime ?? (static () => TimeSpan.FromMilliseconds(Environment.TickCount64));
     }
 
     private enum Admission
@@ -57,7 +65,7 @@ public sealed class CleanupEngine
         Action<CleanupStep>? progress,
         CancellationToken cancellationToken)
     {
-        var run = new Context(category, _time, progress, cancellationToken);
+        var run = new Context(category, AgeLimit(category), progress, cancellationToken);
         var largest = new PriorityQueue<CleanupItem, long>();
         var sharedFiles = new Dictionary<(uint, ulong), uint>();
         var pending = new Stack<(string Path, IReadOnlyList<CleanupEntry>? Items)>();
@@ -79,7 +87,7 @@ public sealed class CleanupEngine
                 var path = Join(folder.Path, entry.Name);
                 switch (Admit(run, path, entry))
                 {
-                    case Admission.Folder:
+                    case Admission.Folder when TryEnter(run, path, entry, out _):
                         pending.Push((path, null));
                         break;
                     case Admission.File:
@@ -110,7 +118,7 @@ public sealed class CleanupEngine
         Action<CleanupStep>? progress,
         CancellationToken cancellationToken)
     {
-        var run = new Context(category, _time, progress, cancellationToken);
+        var run = new Context(category, AgeLimit(category), progress, cancellationToken);
         var cancelled = false;
         try
         {
@@ -133,6 +141,21 @@ public sealed class CleanupEngine
             IsCancelled = cancelled,
             IsVerified = cancelled ? null : Verify(run, targets, cancellationToken),
         };
+    }
+
+    /// <summary>
+    /// Plus de 7 jours ET antérieur au dernier démarrage : ce qui a été créé depuis peut servir à un programme encore ouvert,
+    /// même sur un PC allumé depuis des semaines.
+    /// </summary>
+    private DateTimeOffset? AgeLimit(CleanupCategoryId category)
+    {
+        if (category is not (CleanupCategoryId.UserTemp or CleanupCategoryId.WindowsTemp))
+        {
+            return null;
+        }
+
+        var uptime = _uptime();
+        return _time.GetUtcNow() - (uptime > CleanupTargets.TempMinimumAge ? uptime : CleanupTargets.TempMinimumAge);
     }
 
     private bool? Verify(Context run, IReadOnlyList<CleanupTarget>? targets, CancellationToken cancellationToken)
@@ -168,7 +191,7 @@ public sealed class CleanupEngine
             }
 
             stack.Pop();
-            var removal = frame.Self is { } self && !frame.HasRemainder
+            var removal = frame is { Self: { } self, HasRemainder: false, IsSelfDeletable: true }
                 ? TryDelete(run, frame.Path, self, frame.HasDeleted)
                 : Removal.Left;
             if (stack.TryPeek(out var parent))
@@ -186,8 +209,8 @@ public sealed class CleanupEngine
             case Admission.File or Admission.Link:
                 frame.Record(TryDelete(run, path, entry, clearedInside: false));
                 break;
-            case Admission.Folder when TryList(run, path) is { } children:
-                stack.Push(new Frame(path, entry, children));
+            case Admission.Folder when TryEnter(run, path, entry, out var isDeletable) && TryList(run, path) is { } children:
+                stack.Push(new Frame(path, entry, children, isDeletable));
                 break;
             default:
                 frame.Record(Removal.Left);
@@ -198,6 +221,11 @@ public sealed class CleanupEngine
     /// <summary>Décision d'après la liste seule, avant d'ouvrir quoi que ce soit. Identique pour la mesure et le nettoyage.</summary>
     private Admission Admit(Context run, string path, CleanupEntry entry)
     {
+        if (CleanupTargets.IsExcluded(run.Category, _locations.Get(), path))
+        {
+            return Admission.Left;
+        }
+
         if (!_guard.CheckCleanupHandlePath(run.Category, path).IsAllowed)
         {
             return run.Skip(SkipReason.Protected);
@@ -206,6 +234,11 @@ public sealed class CleanupEngine
         if (entry.IsCloudOnly)
         {
             return run.Skip(SkipReason.Online);
+        }
+
+        if (entry.IsUnidentified)
+        {
+            return run.Skip(SkipReason.Unreadable);
         }
 
         if (entry.IsLink)
@@ -219,7 +252,53 @@ public sealed class CleanupEngine
             return Admission.Folder;
         }
 
-        return run.IsOldEnough(entry.LastWrite, entry.Created) ? Admission.File : Admission.Left;
+        return run.IsOldEnough(entry.LastWrite) && run.IsOldEnough(entry.Created) ? Admission.File : Admission.Left;
+    }
+
+    /// <summary>
+    /// Fichiers temporaires : un dossier créé ou apporté récemment appartient à un programme qui s'en sert peut-être encore,
+    /// même si tout son contenu paraît ancien. On n'y entre pas.
+    /// </summary>
+    /// <param name="isDeletable">Relevé AVANT de vider le dossier, car le vider change ses dates.</param>
+    private bool TryEnter(Context run, string path, CleanupEntry listed, out bool isDeletable)
+    {
+        isDeletable = true;
+        if (!run.HasAgeRule)
+        {
+            return true;
+        }
+
+        isDeletable = false;
+        if (!run.IsOldEnough(listed.Created))
+        {
+            return false;
+        }
+
+        try
+        {
+            using var handle = _files.Open(path, CleanupAccess.Inspect);
+            if (!handle.IsDirectory || handle.IsLink)
+            {
+                run.Skip(SkipReason.Changed);
+                return false;
+            }
+
+            if (!run.IsOldEnough(handle.Created))
+            {
+                return false;
+            }
+
+            // Changement récent sans ajout ni retrait à l'intérieur : le dossier a été renommé ou déplacé jusqu'ici.
+            var isQuiet = run.IsOldEnough(handle.LastWrite);
+            var isUnchanged = run.IsOldEnough(handle.Changed);
+            isDeletable = isQuiet && isUnchanged;
+            return isUnchanged || !isQuiet;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            run.Skip(e);
+            return false;
+        }
     }
 
     private void MeasureFile(
@@ -233,6 +312,11 @@ public sealed class CleanupEngine
         try
         {
             using var handle = _files.Open(path, CleanupAccess.Inspect);
+            if (!run.IsOldEnough(handle.Changed))
+            {
+                return;
+            }
+
             size = handle.SizeOnDisk;
             if (handle.LinkCount > 1)
             {
@@ -258,12 +342,6 @@ public sealed class CleanupEngine
 
     private Removal TryDelete(Context run, string path, CleanupEntry listed, bool clearedInside)
     {
-        // Un dossier trop récent est conservé ; vider son contenu a changé sa date, celle de la liste fait donc foi.
-        if (!listed.IsLink && !run.IsOldEnough(listed.LastWrite, listed.Created))
-        {
-            return Removal.Left;
-        }
-
         try
         {
             var isPlainFile = !listed.IsDirectory && !listed.IsLink;
@@ -284,10 +362,15 @@ public sealed class CleanupEngine
                 return run.Leave(SkipReason.Protected);
             }
 
-            var lastWrite = clearedInside ? listed.LastWrite : handle.LastWrite;
-            if (!listed.IsLink && !run.IsOldEnough(lastWrite, handle.Created))
+            if (!listed.IsLink && (!run.IsOldEnough(handle.Created) || (!clearedInside && !run.IsOldEnough(handle.LastWrite))))
             {
                 return run.Leave(SkipReason.Changed);
+            }
+
+            // Fichier ancien en apparence mais posé récemment : conservé comme tout élément récent, sans le signaler.
+            if (!listed.IsLink && !clearedInside && !run.IsOldEnough(handle.Changed))
+            {
+                return Removal.Left;
             }
 
             var freed = isPlainFile && handle.LinkCount <= 1 ? handle.SizeOnDisk : 0;
@@ -417,7 +500,14 @@ public sealed class CleanupEngine
         run.CancellationToken.ThrowIfCancellationRequested();
         try
         {
-            return _files.List(directory);
+            var folder = _files.List(directory);
+            if (!WindowsPath.TryNormalize(folder.FinalPath, out var final) || !WindowsPath.AreEqual(final, directory))
+            {
+                run.Skip(SkipReason.Relocated);
+                return null;
+            }
+
+            return folder.Entries;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -432,13 +522,15 @@ public sealed class CleanupEngine
     /// <param name="Items">Fichiers précis à traiter, ou <c>null</c> pour tout le contenu.</param>
     private sealed record Root(string Path, CleanupEntry? Self, IReadOnlyList<CleanupEntry>? Items);
 
-    private sealed class Frame(string path, CleanupEntry? self, IReadOnlyList<CleanupEntry> entries)
+    private sealed class Frame(string path, CleanupEntry? self, IReadOnlyList<CleanupEntry> entries, bool isSelfDeletable = true)
     {
         public string Path { get; } = path;
 
         public CleanupEntry? Self { get; } = self;
 
         public IReadOnlyList<CleanupEntry> Entries { get; } = entries;
+
+        public bool IsSelfDeletable { get; } = isSelfDeletable;
 
         public int Next { get; set; }
 
@@ -454,13 +546,8 @@ public sealed class CleanupEngine
     }
 
     private sealed class Context(
-        CleanupCategoryId category, TimeProvider time, Action<CleanupStep>? progress, CancellationToken cancellationToken)
+        CleanupCategoryId category, DateTimeOffset? limit, Action<CleanupStep>? progress, CancellationToken cancellationToken)
     {
-        private readonly DateTimeOffset? _limit =
-            category is CleanupCategoryId.UserTemp or CleanupCategoryId.WindowsTemp
-                ? time.GetUtcNow() - CleanupTargets.TempMinimumAge
-                : null;
-
         private long _lastReport;
 
         public CleanupCategoryId Category { get; } = category;
@@ -475,9 +562,10 @@ public sealed class CleanupEngine
 
         public long Bytes { get; private set; }
 
-        /// <summary>Un fichier extrait d'une archive garde sa vieille date d'écriture : la création compte aussi.</summary>
-        public bool IsOldEnough(DateTimeOffset lastWrite, DateTimeOffset created) =>
-            _limit is not { } limit || (lastWrite < limit && created < limit);
+        public bool HasAgeRule => limit is not null;
+
+        /// <summary>Toujours vrai pour une catégorie sans règle d'âge ; une date inconnue compte comme récente.</summary>
+        public bool IsOldEnough(DateTimeOffset? date) => limit is null || date < limit;
 
         public void Count(string path, long bytes)
         {

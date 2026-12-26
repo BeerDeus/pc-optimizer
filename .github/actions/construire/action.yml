@@ -3,7 +3,7 @@ description: Build, tests, captures et .exe unique vérifié. Partagé par la CI
 runs:
   using: composite
   steps:
-    - uses: actions/setup-dotnet@v6
+    - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
       with:
         global-json-file: global.json
 

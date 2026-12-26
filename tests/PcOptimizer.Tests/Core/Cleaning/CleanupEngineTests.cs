@@ -14,12 +14,14 @@ public class CleanupEngineTests
 
     private static DateTimeOffset Recent => FakeCleanupFileSystem.Now.AddDays(-1);
 
+    private TimeSpan _uptime = TimeSpan.FromHours(5);
+
     private CleanupEngine Engine
     {
         get
         {
             var locations = new FakeLocations();
-            return new(_files, new PathGuard(locations, _resolver), locations, new FixedTime(FakeCleanupFileSystem.Now));
+            return new(_files, new PathGuard(locations, _resolver), locations, new FixedTime(FakeCleanupFileSystem.Now), () => _uptime);
         }
     }
 
@@ -54,6 +56,103 @@ public class CleanupEngineTests
         Assert.Empty(run.Skipped);
         Assert.True(_files.Exists(Temp + @"\ancien"));
         Assert.True(_files.Exists(Temp + @"\dossier-recent"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Un_vieux_fichier_pose_aujourd_hui_par_un_installateur_est_epargne(bool isFolderOld)
+    {
+        // Installateur en cours : dossier créé à l'instant, contenu avec ses dates d'origine restaurées.
+        var folder = _files.Folder(Temp + @"\nsA1B2.tmp");
+        if (!isFolderOld)
+        {
+            folder.Created = folder.LastWrite = FakeCleanupFileSystem.Now.AddMinutes(-5);
+        }
+
+        folder.Changed = FakeCleanupFileSystem.Now.AddMinutes(-5);
+        _files.File(Temp + @"\nsA1B2.tmp\setup.dll").Changed = isFolderOld ? FakeCleanupFileSystem.Now.AddMinutes(-5) : FakeCleanupFileSystem.Old;
+        Assert.Equal(0, Engine.Measure(CleanupCategoryId.UserTemp, null, null, default).Files);
+        var run = Clean(CleanupCategoryId.UserTemp);
+        Assert.Equal(0, run.DeletedFiles + run.DeletedFolders);
+        Assert.Empty(run.Skipped);
+        Assert.True(run.IsVerified);
+    }
+
+    [Fact]
+    public void Le_changement_note_par_NTFS_compte_autant_que_les_dates_affichees()
+    {
+        _files.File(Temp + @"\pose-hier.tmp").Changed = Recent;
+        _files.File(Temp + @"\inconnu.tmp").Changed = null;
+        _files.File(Temp + @"\ancien.tmp", 4);
+        Assert.Equal(4, Engine.Measure(CleanupCategoryId.UserTemp, null, null, default).Bytes);
+        Assert.Equal(1, Clean(CleanupCategoryId.UserTemp).DeletedFiles);
+        Assert.True(_files.Exists(Temp + @"\pose-hier.tmp") && _files.Exists(Temp + @"\inconnu.tmp"));
+    }
+
+    [Fact]
+    public void Un_vieux_dossier_deplace_hier_dans_Temp_n_est_pas_ouvert()
+    {
+        _files.File(Temp + @"\apporté\a.txt");
+        _files[Temp + @"\apporté"].Changed = Recent;
+        Assert.Equal(0, Clean(CleanupCategoryId.UserTemp).DeletedFiles);
+        Assert.DoesNotContain(Temp + @"\apporté", _files.Listed);
+    }
+
+    [Fact]
+    public void Un_dossier_actif_garde_ses_fichiers_recents_mais_perd_les_anciens()
+    {
+        _files.File(Temp + @"\appli\vieux.log", 6);
+        _files.File(Temp + @"\appli\neuf.log", date: Recent);
+        _files[Temp + @"\appli"].LastWrite = Recent;
+        _files[Temp + @"\appli"].Changed = Recent;
+        Assert.Equal(6, Clean(CleanupCategoryId.UserTemp).FreedBytes);
+        Assert.True(_files.Exists(Temp + @"\appli\neuf.log"));
+    }
+
+    [Fact]
+    public void Tout_ce_qui_date_d_apres_le_demarrage_est_epargne()
+    {
+        _uptime = TimeSpan.FromDays(40);
+        _files.File(Temp + @"\pendant.tmp");
+        _files.File(Temp + @"\avant.tmp", 3, FakeCleanupFileSystem.Now.AddDays(-50));
+        Assert.Equal(3, Clean(CleanupCategoryId.UserTemp).FreedBytes);
+        Assert.True(_files.Exists(Temp + @"\pendant.tmp"));
+    }
+
+    [Theory]
+    [InlineData(CleanupCategoryId.UserTemp, Temp)]
+    [InlineData(CleanupCategoryId.WindowsTemp, @"C:\Windows\Temp")]
+    public void Les_DLL_extraites_par_les_programmes_NET_sont_conservees_sans_etre_signalees(CleanupCategoryId category, string temp)
+    {
+        var dll = temp + @"\.net\PCOptimizer\abc\wpfgfx_cor3.dll";
+        _files.File(dll);
+        _files.File(temp + @"\autre\.net\x.tmp", 2);
+        Assert.Equal(1, Engine.Measure(category, null, null, default).Files);
+        var run = Clean(category);
+        Assert.Equal((2, 1), (run.FreedBytes, run.DeletedFiles));
+        Assert.Empty(run.Skipped);
+        Assert.True(_files.Exists(dll));
+    }
+
+    [Fact]
+    public void Un_element_de_nature_inconnue_n_est_ni_parcouru_ni_supprime()
+    {
+        _files.Folder(OldWindows + @"\mystère").IsUnidentified = true;
+        var run = Clean(CleanupCategoryId.WindowsOld);
+        Assert.Equal(1, run.Skipped[SkipReason.Unreadable]);
+        Assert.True(_files.Exists(OldWindows + @"\mystère"));
+        Assert.True(Engine.Measure(CleanupCategoryId.WindowsOld, null, null, default).IsIncomplete);
+    }
+
+    [Fact]
+    public void Un_dossier_liste_a_travers_un_lien_n_est_pas_compte()
+    {
+        _files.File(Temp + @"\sous\a.tmp");
+        _files[Temp + @"\sous"].FinalPath = @"C:\Users\Zoé\Documents";
+        var measure = Engine.Measure(CleanupCategoryId.UserTemp, null, null, default);
+        Assert.Equal((0, 1), (measure.Files, measure.Skipped[SkipReason.Relocated]));
+        Assert.Equal(0, Clean(CleanupCategoryId.UserTemp).DeletedFiles);
     }
 
     [Fact]

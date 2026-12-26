@@ -25,6 +25,11 @@ public readonly record struct RawEntry
     /// <summary>Junction, lien symbolique ou point de montage : jamais suivi.</summary>
     public bool IsLink { get; init; }
 
+    /// <summary>
+    /// Tag de reparse, ou <c>null</c> si l'entrée n'en a pas. 0 = annoncé mais non communiqué par Windows : nature inconnue.
+    /// </summary>
+    public uint? ReparseTag { get; init; }
+
     /// <summary>Contenu en ligne : l'ouvrir déclencherait un téléchargement. Ne jamais lire.</summary>
     public bool IsCloudOnly { get; init; }
 

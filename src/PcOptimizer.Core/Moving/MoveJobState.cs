@@ -96,7 +96,10 @@ internal sealed class MoveJobState
     /// <summary>Au début du retour en arrière : la copie avait-elle déjà son nom final ?</summary>
     public bool RollbackOfPromoted { get; private set; }
 
-    public bool IsClosed => Stage is MoveStage.Completed or MoveStage.RolledBack;
+    /// <summary>Clôture décidée alors que la destination était perdue.</summary>
+    public bool RestoreOnClose { get; private set; }
+
+    public bool IsClosed => Stage is MoveStage.Completed or MoveStage.RolledBack or MoveStage.Closed;
 
     public static MoveJobState Replay(IEnumerable<MoveRecord> records)
     {
@@ -202,6 +205,13 @@ internal sealed class MoveJobState
                 break;
             case MoveEvent.RolledBack:
                 Stage = MoveStage.RolledBack;
+                break;
+            case MoveEvent.ClosingStarted:
+                Stage = MoveStage.Closing;
+                RestoreOnClose = record.Restoring ?? false;
+                break;
+            case MoveEvent.Closed:
+                Stage = MoveStage.Closed;
                 break;
             case MoveEvent.ContainerRemoveIntent or MoveEvent.CopyIntent or MoveEvent.DeleteIntent
                 or MoveEvent.DirectoriesDeleteIntent or MoveEvent.CopyDeleteIntent or MoveEvent.CopyDirectoriesDeleteIntent

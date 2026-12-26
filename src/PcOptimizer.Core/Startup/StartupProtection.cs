@@ -9,7 +9,8 @@ namespace PcOptimizer.Core.Startup;
 /// et leur propre réglage est le bon endroit pour le faire.</item>
 /// <item><b>Averti seulement</b> : utilitaires son, graphique, pavé tactile et clavier. Le pilote lui-même n'est pas
 /// lancé d'ici : on perd au pire des gestes, des raccourcis ou un panneau de réglages, et c'est réversible.
-/// Les bloquer empêcherait d'alléger un démarrage où ils sont souvent inutiles.</item>
+/// Les bloquer empêcherait d'alléger un démarrage où ils sont souvent inutiles. Même chose pour la synchronisation et
+/// la sauvegarde : le choix reste possible, mais l'arrêt des copies est silencieux et doit être annoncé.</item>
 /// </list>
 /// Dans le doute sur un antivirus, on protège : une entrée grisée à tort coûte moins qu'un PC sans protection.
 /// </summary>
@@ -72,6 +73,12 @@ public static partial class StartupProtection
     {
         ArgumentNullException.ThrowIfNull(entry);
         var text = string.Join(' ', entry.Name, entry.Publisher, FileName(entry));
+        if (BackupPattern().IsMatch(text))
+        {
+            return "Ce programme synchronise ou sauvegarde vos fichiers : s'il ne se lance plus avec Windows, vos nouveaux fichiers "
+                + "ne seront plus copiés tant que vous ne l'ouvrez pas vous-même.";
+        }
+
         if (TouchpadPattern().IsMatch(text))
         {
             return "Ce programme accompagne le pavé tactile ou le clavier : sans lui, certains gestes ou touches spéciales peuvent ne plus fonctionner.";
@@ -112,6 +119,14 @@ public static partial class StartupProtection
         + @"|qihoo|emsisoft|k7 computing|zonealarm|check point|cylance|carbon black|antivirus|anti-virus)\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex AntivirusPattern();
+
+    [GeneratedRegex(
+        @"\bonedrive\w*|\bgoogle ?drive\w*|\bbackup and sync\b|\bdropbox\w*|\bicloud\w*|\bmegasync\w*|\bmega limited\b|\bpcloud\w*"
+        + @"|\bnextcloud\w*|\bowncloud\w*|\bkdrive\w*|\bproton ?drive\w*|\bsynology ?drive\w*|\bsyncthing\w*|\bbox ?(?:sync|drive)\b"
+        + @"|\bacronis\w*|\btrueimagemonitor\b|\bveeam\w*|\bmacrium\w*|\breflectui\b|\beaseus\b|\baomei\w*|\bparagon\b|\bcobian\w*"
+        + @"|\bduplicati\w*|\bbackblaze\b|\bbzbui\b|\bcarbonite\w*|\bcrashplan\w*|\bidrive\w*|\bbackup\b|\bsauvegardes?\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex BackupPattern();
 
     [GeneratedRegex(
         @"synaptics|\bsyntp\w*|\belan\b|\betdctrl\w*|\bapoint\w*|\balps\b|touchpad|trackpad|precision ?touch|\bhotkey\w*|\bfn ?key\w*",

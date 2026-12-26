@@ -29,9 +29,13 @@ internal sealed class FakeCleanupFileSystem : ICleanupFileSystem
 
         public DateTimeOffset LastWrite { get; set; } = Old;
 
+        public DateTimeOffset? Changed { get; set; } = Old;
+
         public long Size { get; set; }
 
         public bool IsLink { get; set; }
+
+        public bool IsUnidentified { get; set; }
 
         public bool IsCloudOnly { get; set; }
 
@@ -50,7 +54,7 @@ internal sealed class FakeCleanupFileSystem : ICleanupFileSystem
         Folders(Parent(path));
         return _nodes[path] = new Node
         {
-            IsDirectory = false, Size = size, Created = date ?? Old, LastWrite = date ?? Old, Id = _nextId++,
+            IsDirectory = false, Size = size, Created = date ?? Old, LastWrite = date ?? Old, Changed = date ?? Old, Id = _nextId++,
         };
     }
 
@@ -79,13 +83,16 @@ internal sealed class FakeCleanupFileSystem : ICleanupFileSystem
 
     public void Remove(string path) => _nodes.Remove(path);
 
-    public IReadOnlyList<CleanupEntry> List(string directory)
+    public CleanupFolder List(string directory)
     {
+        var final = directory;
         directory = directory.TrimEnd('\\');
         Listed.Add(directory);
         if (directory.Length > 2)
         {
             var node = Get(directory);
+            final = node.FinalPath ?? directory;
+            Assert.False(node.IsUnidentified, "Un élément de nature inconnue a été parcouru : " + directory);
             Assert.False(node.IsLink, "Un lien a été parcouru : " + directory);
             Assert.False(node.IsCloudOnly, "Un dossier en ligne a été parcouru : " + directory);
             if (node.IsDenied)
@@ -94,7 +101,7 @@ internal sealed class FakeCleanupFileSystem : ICleanupFileSystem
             }
         }
 
-        return [.. _nodes.Where(n => IsChild(n.Key, directory)).Select(n => ToEntry(n.Key, n.Value))];
+        return new(final, [.. _nodes.Where(n => IsChild(n.Key, directory)).Select(n => ToEntry(n.Key, n.Value))]);
     }
 
     public CleanupEntry? Find(string path) => _nodes.TryGetValue(path, out var node) ? ToEntry(path, node) : null;
@@ -120,6 +127,7 @@ internal sealed class FakeCleanupFileSystem : ICleanupFileSystem
         Name = path[(path.LastIndexOf('\\') + 1)..],
         IsDirectory = node.IsDirectory,
         IsLink = node.IsLink,
+        IsUnidentified = node.IsUnidentified,
         IsCloudOnly = node.IsCloudOnly,
         Size = node.Size,
         LastWrite = node.LastWrite,
@@ -158,6 +166,8 @@ internal sealed class FakeCleanupFileSystem : ICleanupFileSystem
 
         public DateTimeOffset Created => node.Created;
 
+        public DateTimeOffset? Changed => node.Changed;
+
         public uint LinkCount => (uint)owner._nodes.Values.Count(n => n.Id == node.Id);
 
         public (uint Volume, ulong File) Identity => (1, node.Id);
@@ -175,6 +185,7 @@ internal sealed class FakeCleanupFileSystem : ICleanupFileSystem
             {
                 // Comme NTFS : retirer un élément change la date du dossier.
                 parent.LastWrite = Now;
+                parent.Changed = Now;
             }
 
             owner.AfterDelete?.Invoke(path);

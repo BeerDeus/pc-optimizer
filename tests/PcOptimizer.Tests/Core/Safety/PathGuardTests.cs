@@ -147,6 +147,58 @@ public class PathGuardTests
         Assert.Equal(GuardReason.AppData, Guard.CheckMoveSource(@"D:\Déporté").Reason);
     }
 
+    [Theory]
+    [InlineData(@"D:\Profils", GuardReason.ContainsProtectedFolder)]
+    [InlineData(@"D:\Profils\Paul\Documents\a.txt", GuardReason.OtherUserProfile)]
+    [InlineData(@"D:\Profils\Paul\NTUSER.DAT", GuardReason.OtherUserProfile)]
+    [InlineData(@"D:\Profils\Paul\AppData\Roaming\x", GuardReason.AppData)]
+    [InlineData(@"D:\Profils\Zoé\NTUSER.DAT", GuardReason.ProtectedFile)]
+    [InlineData(@"D:\Profils\Zoé\AppData\Local\x", GuardReason.AppData)]
+    [InlineData(@"D:\Profils\Zoé", GuardReason.ContainsProtectedFolder)]
+    [InlineData(@"C:\Users\Paul\Documents", GuardReason.OtherUserProfile)]
+    public void Dossier_Users_deporte_par_junction_reste_protege_a_son_emplacement_reel(string path, GuardReason reason)
+    {
+        _resolver.Links[@"C:\Users"] = @"D:\Profils";
+        var verdict = Guard.CheckMoveSource(path);
+        Assert.False(verdict.IsAllowed);
+        Assert.False(Guard.CheckMoveDestination(path).IsAllowed);
+        if (path != @"D:\Profils")
+        {
+            Assert.Equal(reason, verdict.Reason);
+        }
+    }
+
+    [Theory]
+    [InlineData(@"C:\Users\Zoé\Documents\thèse")]
+    [InlineData(@"D:\Profils\Zoé\Documents\thèse")]
+    [InlineData(@"D:\Profils\Public\Vidéos\film.mkv")]
+    [InlineData(@"D:\Autre")]
+    public void Dossier_Users_deporte_laisse_l_acces_a_ses_propres_documents(string path)
+    {
+        _resolver.Links[@"C:\Users"] = @"D:\Profils";
+        Assert.True(Guard.CheckMoveSource(path).IsAllowed);
+        Assert.True(Guard.CheckMoveDestination(path).IsAllowed);
+    }
+
+    [Fact]
+    public void Profil_seul_deporte_reste_protege_a_son_emplacement_reel()
+    {
+        _resolver.Links[@"C:\Users\Zoé"] = @"E:\Zoé";
+        Assert.False(Guard.CheckMoveSource(@"E:\Zoé").IsAllowed);
+        Assert.Equal(GuardReason.ProtectedFile, Guard.CheckMoveSource(@"E:\Zoé\ntuser.dat").Reason);
+        Assert.True(Guard.CheckMoveSource(@"E:\Zoé\Documents").IsAllowed);
+    }
+
+    [Theory]
+    [InlineData(CleanupCategoryId.UserTemp, @"C:\Users\Zoé\AppData\Local\Temp")]
+    [InlineData(CleanupCategoryId.WindowsTemp, @"C:\Windows\Temp")]
+    public void Dossier_d_extraction_NET_refuse(CleanupCategoryId category, string temp)
+    {
+        Assert.False(Guard.CheckCleanup(category, temp + @"\.net").IsAllowed);
+        Assert.False(Guard.CheckCleanupHandlePath(category, temp + @"\.NET\PCOptimizer\x\a.dll").IsAllowed);
+        Assert.True(Guard.CheckCleanupHandlePath(category, temp + @"\.nets\a.dll").IsAllowed);
+    }
+
     [Fact]
     public void Application_elle_meme_protegee()
     {

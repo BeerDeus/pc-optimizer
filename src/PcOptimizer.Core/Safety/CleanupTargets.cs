@@ -17,7 +17,11 @@ public enum CleanupScope
 /// <summary>
 /// Motif de cible : un dossier de base réel, puis des segments où « * » remplace une partie d'UN seul segment.
 /// </summary>
-public sealed record CleanupTarget(string BaseDirectory, IReadOnlyList<string> Segments, CleanupScope Scope);
+public sealed record CleanupTarget(string BaseDirectory, IReadOnlyList<string> Segments, CleanupScope Scope)
+{
+    /// <summary>Noms toujours refusés, avec tout leur contenu, juste sous le dossier visé.</summary>
+    public IReadOnlySet<string> ExcludedNames { get; init; } = new HashSet<string>();
+}
 
 /// <summary>
 /// Seules exceptions à la liste noire. Codées en dur et couvertes par les tests : toute nouvelle cible
@@ -27,6 +31,12 @@ public static class CleanupTargets
 {
     /// <summary>Âge minimal d'un fichier temporaire, comme le Nettoyage de disque de Windows.</summary>
     public static TimeSpan TempMinimumAge { get; } = TimeSpan.FromDays(7);
+
+    /// <summary>
+    /// « .net » : DLL extraites par les programmes .NET à fichier unique, dont PC Optimizer. Elles gardent de vieilles
+    /// dates et servent à chaque lancement.
+    /// </summary>
+    private static readonly HashSet<string> ReservedTempNames = new(StringComparer.OrdinalIgnoreCase) { ".net" };
 
     /// <summary>Navigateurs Chromium, relatifs à %LocalAppData%, avec leur nom et leur processus.</summary>
     public static IReadOnlyList<BrowserDefinition> ChromiumBrowsers { get; } =
@@ -69,8 +79,8 @@ public static class CleanupTargets
         ArgumentNullException.ThrowIfNull(locations);
         return category switch
         {
-            CleanupCategoryId.UserTemp => [new(locations.LocalAppData, ["Temp"], CleanupScope.ContentsOnly)],
-            CleanupCategoryId.WindowsTemp => [new(locations.WindowsDirectory, ["Temp"], CleanupScope.ContentsOnly)],
+            CleanupCategoryId.UserTemp => [new(locations.LocalAppData, ["Temp"], CleanupScope.ContentsOnly) { ExcludedNames = ReservedTempNames }],
+            CleanupCategoryId.WindowsTemp => [new(locations.WindowsDirectory, ["Temp"], CleanupScope.ContentsOnly) { ExcludedNames = ReservedTempNames }],
             CleanupCategoryId.BrowserCache => [.. BrowserTargets(locations.LocalAppData).Select(t => t.Target)],
             CleanupCategoryId.Thumbnails =>
             [
@@ -121,9 +131,17 @@ public static class CleanupTargets
     }
 
     /// <summary>Vrai si le chemin NORMALISÉ correspond à la cible.</summary>
-    public static bool Matches(CleanupTarget target, string path)
+    public static bool Matches(CleanupTarget target, string path) =>
+        MatchesPattern(target, path, out var isExcluded) && !isExcluded;
+
+    /// <summary>Vrai si le chemin est dans une cible mais conservé d'office : il n'y a alors rien à signaler.</summary>
+    public static bool IsExcluded(CleanupCategoryId category, SystemLocations locations, string path) =>
+        For(category, locations).Any(t => t.ExcludedNames.Count > 0 && MatchesPattern(t, path, out var isExcluded) && isExcluded);
+
+    private static bool MatchesPattern(CleanupTarget target, string path, out bool isExcluded)
     {
         ArgumentNullException.ThrowIfNull(target);
+        isExcluded = false;
         if (!WindowsPath.TryNormalize(target.BaseDirectory, out var root) || !WindowsPath.IsStrictlyUnder(path, root))
         {
             return false;
@@ -152,6 +170,7 @@ public static class CleanupTargets
             }
         }
 
+        isExcluded = rest.Length > count && target.ExcludedNames.Contains(rest[count]);
         return true;
     }
 

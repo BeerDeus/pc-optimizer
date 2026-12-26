@@ -10,21 +10,16 @@ public class MoveCrashTests
 {
     public static TheoryData<string> Scenarios => ["dossier connu", "dossier", "dossier avec lien", "fichier"];
 
-    private static readonly CrashKind[] Kinds = [CrashKind.Before, CrashKind.Torn, CrashKind.After];
-
-    /// <summary>
-    /// La combinaison de deux coupures donne des milliers de cas : tous sous Linux et macOS, un sur onze sous Windows,
-    /// où créer des fichiers est bien plus lent. La logique exécutée est la même.
-    /// </summary>
-    private static readonly int SecondCrashStep = OperatingSystem.IsWindows() ? 11 : 1;
+    /// <summary>Seconde coupure : à chaque écriture, ou une sur onze sous Windows. Voir <see cref="FaultSampling"/>.</summary>
+    private static readonly int SecondCrashStep = FaultSampling.IsExhaustive ? 1 : 11;
 
     [Theory]
     [MemberData(nameof(Scenarios))]
     public async Task Coupure_a_chaque_ecriture_puis_reprise(string scenario)
     {
-        var total = await CountAsync(scenario, small: false, RunWholeMoveAsync);
-        Assert.True(total > 20, "Trop peu d'opérations comptées : " + total);
-        await ForEachCrashAsync(total, async (n, kind) =>
+        var log = await LogAsync(scenario, small: false, RunWholeMoveAsync);
+        Assert.True(log.Count > 20, "Trop peu d'opérations comptées : " + log.Count);
+        await ForEachCrashAsync(log, async (n, kind) =>
         {
             using var bench = MoveBench.Create(scenario);
             await CrashAsync(bench, n, kind, RunWholeMoveAsync);
@@ -37,8 +32,8 @@ public class MoveCrashTests
     [MemberData(nameof(Scenarios))]
     public async Task Coupure_a_chaque_ecriture_puis_retour(string scenario)
     {
-        var total = await CountAsync(scenario, small: false, RunWholeMoveAsync);
-        await ForEachCrashAsync(total, async (n, kind) =>
+        var log = await LogAsync(scenario, small: false, RunWholeMoveAsync);
+        await ForEachCrashAsync(log, async (n, kind) =>
         {
             using var bench = MoveBench.Create(scenario);
             await CrashAsync(bench, n, kind, RunWholeMoveAsync);
@@ -56,15 +51,15 @@ public class MoveCrashTests
             await session.RollbackAsync((await session.OnlyJobAsync()).Id);
         }
 
-        var total = await CountAsync(scenario, small: false, MoveThenRollBackAsync);
-        var forward = await CountAsync(scenario, small: false, (bench, session) => session.MoveAsync(bench.Request));
-        await ForEachCrashAsync(total, async (n, kind) =>
+        var log = await LogAsync(scenario, small: false, MoveThenRollBackAsync);
+        var forward = await LogAsync(scenario, small: false, (bench, session) => session.MoveAsync(bench.Request));
+        await ForEachCrashAsync(log, async (n, kind) =>
         {
             using var bench = MoveBench.Create(scenario);
             await CrashAsync(bench, n, kind, MoveThenRollBackAsync);
             await GoBackAsync(bench);
             bench.AssertRolledBack();
-        }, first: forward + 1);
+        }, first: forward.Count + 1);
     }
 
     [Theory]
@@ -79,13 +74,13 @@ public class MoveCrashTests
     public async Task Deux_coupures_de_suite(string scenario, bool back)
     {
         Func<MoveBench, FaultInjector?, Task> recover = back ? GoBackAsync : GoForwardAsync;
-        var total = await CountAsync(scenario, small: true, RunWholeMoveAsync);
-        await ForEachCrashAsync(total, async (n, kind) =>
+        var log = await LogAsync(scenario, small: true, RunWholeMoveAsync);
+        await ForEachCrashAsync(log, async (n, kind) =>
         {
             for (var second = 1 + (n % SecondCrashStep); ; second += SecondCrashStep)
             {
                 var reached = false;
-                foreach (var secondKind in new[] { CrashKind.Before, CrashKind.Torn })
+                foreach (var secondKind in FaultSampling.DoubleKinds)
                 {
                     using var bench = MoveBench.Create(scenario, small: true);
                     await CrashAsync(bench, n, kind, RunWholeMoveAsync);
@@ -109,7 +104,24 @@ public class MoveCrashTests
                     return;
                 }
             }
-        }, kinds: [CrashKind.Before, CrashKind.Torn]);
+        }, kinds: FaultSampling.DoubleKinds);
+    }
+
+    [Theory]
+    [MemberData(nameof(Scenarios))]
+    public async Task L_echantillon_de_Windows_couvre_chaque_type_d_etape(string scenario)
+    {
+        var log = await LogAsync(scenario, small: false, RunWholeMoveAsync);
+        var sample = FaultSampling.OnePerKind(log);
+        Assert.Equal(
+            log.Select(FaultSampling.KindOf).Distinct().Order(StringComparer.Ordinal),
+            sample.Select(n => FaultSampling.KindOf(log[n - 1])).Distinct().Order(StringComparer.Ordinal));
+        Assert.Contains(log.Count, sample);
+        Assert.True(sample.Count < log.Count);
+        foreach (var action in new[] { "copie", "renommage", "suppression", "journal Planned", "journal Completed" })
+        {
+            Assert.Contains(sample, n => log[n - 1].StartsWith(action, StringComparison.Ordinal));
+        }
     }
 
     private static async Task RunWholeMoveAsync(MoveBench bench, MoveSession session)
@@ -118,20 +130,20 @@ public class MoveCrashTests
         await session.FinalizeAsync((await session.OnlyJobAsync()).Id);
     }
 
-    private static async Task<int> CountAsync(string scenario, bool small, Func<MoveBench, MoveSession, Task> run)
+    private static async Task<IReadOnlyList<string>> LogAsync(string scenario, bool small, Func<MoveBench, MoveSession, Task> run)
     {
         using var bench = MoveBench.Create(scenario, small);
         var session = bench.Start();
         await run(bench, session);
         bench.AssertNothingLost();
-        return session.Faults.Count;
+        return session.Faults.Log;
     }
 
     private static Task ForEachCrashAsync(
-        int total, Func<int, CrashKind, Task> body, int first = 1, CrashKind[]? kinds = null) =>
+        IReadOnlyList<string> log, Func<int, CrashKind, Task> body, int first = 1, IReadOnlyList<CrashKind>? kinds = null) =>
         Parallel.ForEachAsync(
-            from n in Enumerable.Range(first, total - first + 1)
-            from kind in kinds ?? Kinds
+            from n in FaultSampling.Operations(log, first)
+            from kind in kinds ?? FaultSampling.Kinds
             select (n, kind),
             async (item, _) =>
             {
@@ -148,6 +160,10 @@ public class MoveCrashTests
     private static async Task CrashAsync(MoveBench bench, int n, CrashKind kind, Func<MoveBench, MoveSession, Task> run)
     {
         await Assert.ThrowsAsync<CrashException>(() => run(bench, bench.Start(new FaultInjector { CrashAt = n, Kind = kind })));
+
+        // Aucun verrou ne survit à une exception, même imprévue : on peut reprendre sans relancer l'application.
+        var storage = bench.Journals ?? new FileMoveJournalStorage(bench.Disk.JournalDirectory);
+        Assert.DoesNotContain(storage.List(), storage.IsInUse);
         bench.AssertNothingLost();
     }
 
