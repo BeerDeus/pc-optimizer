@@ -36,8 +36,13 @@ internal static class LaunchSurroundingsReader
         {
             ExecutableName = Path.GetFileName(executable),
             
-            // Dossiers compris : Windows accepte aussi un dossier « .exe.local ».
-            ExecutableFolderFiles = [.. Directory.EnumerateFileSystemEntries(folder).Select(f => Path.GetFileName(f))],
+            // Windows accepte aussi un DOSSIER « .exe.local » ; les autres dossiers voisins sont sans effet.
+            ExecutableFolderFiles =
+            [
+                .. Directory.EnumerateFiles(folder)
+                    .Concat(Directory.EnumerateDirectories(folder, Path.GetFileName(executable) + ".local"))
+                    .Select(f => Path.GetFileName(f)),
+            ],
             ExtractionFolderEntries =
             [
                 .. searchDirectories

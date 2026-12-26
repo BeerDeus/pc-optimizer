@@ -43,6 +43,11 @@ public class HardeningTests
         temp.File(@"appli\version.dll");
         Assert.Contains("version.dll", Find(LaunchSurroundingsReader.Read(executable, search, [])), StringComparison.Ordinal);
         File.Delete(temp.Combine("appli", "version.dll"));
+        temp.Folder(@"appli\version");
+        Assert.Null(Find(LaunchSurroundingsReader.Read(executable, search, [])));
+        var redirection = temp.Folder(@"appli\PCOptimizer.exe.local");
+        Assert.Contains(".local", Find(LaunchSurroundingsReader.Read(executable, search, [])), StringComparison.Ordinal);
+        Directory.Delete(redirection);
         temp.File(@"extraction\kernel32.dll");
         Assert.Contains("kernel32.dll", Find(LaunchSurroundingsReader.Read(executable, search, [])), StringComparison.Ordinal);
     }
