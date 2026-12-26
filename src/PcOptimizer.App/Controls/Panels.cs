@@ -160,7 +160,7 @@ public sealed class BackgroundArea : ContentControl
         var area = (BackgroundArea)d;
         var blocked = (bool)e.NewValue;
         area.IsHitTestVisible = !blocked;
-        KeyboardNavigation.SetTabNavigation(area, blocked ? KeyboardNavigationMode.None : KeyboardNavigationMode.Continue);
+        KeyboardNavigation.SetTabNavigation(area, KeyboardNavigationMode.Continue);
         UIElementAutomationPeer.FromElement(area)?.InvalidatePeer();
     }
 
