@@ -140,14 +140,27 @@ public sealed class MoveService(MoveDependencies dependencies) : IMoveService
     }
 
     public Task<IReadOnlyList<MoveJob>> ListOpenJobsAsync(CancellationToken cancellationToken) =>
-        Task.Run<IReadOnlyList<MoveJob>>(LoadOpenJobs, cancellationToken);
+        Task.Run<IReadOnlyList<MoveJob>>(
+            async () =>
+            {
+                var jobs = LoadOpenJobs();
+                for (var i = 0; i < jobs.Count; i++)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var situation = await ReadSituationAsync(jobs[i].Id, cancellationToken).ConfigureAwait(false);
+                    jobs[i] = jobs[i] with { CanClose = situation.CloseReason is not null };
+                }
+
+                return jobs;
+            },
+            cancellationToken);
 
     public Task<ExecutionReport> ResumeAsync(
         Guid jobId, IProgress<OperationProgress>? progress, CancellationToken cancellationToken) =>
         WithJobAsync(jobId, "Reprise du déplacement", async (journal, run) =>
         {
             var state = journal.State;
-            if (await HealthProblemAsync(state.Plan, cancellationToken).ConfigureAwait(false) is { } unhealthy)
+            if (state.Stage != MoveStage.Closing && await HealthProblemAsync(state.Plan, cancellationToken).ConfigureAwait(false) is { } unhealthy)
             {
                 return Refused(run, unhealthy);
             }
@@ -157,6 +170,7 @@ public sealed class MoveService(MoveDependencies dependencies) : IMoveService
                 MoveStage.Planned or MoveStage.Copying or MoveStage.Verified or MoveStage.Promoted =>
                     Forward(journal, run with { Title = Title(state.Plan, "Déplacement") }, resuming: true, progress, cancellationToken),
                 MoveStage.DeletingOriginals => Finish(journal, run, progress, cancellationToken),
+                MoveStage.Closing => Closed(journal, run),
                 MoveStage.RollingBack => Back(journal, run, allowMissingDestination: false, progress, cancellationToken),
                 _ => Refused(run, "Il n'y a rien à reprendre pour ce déplacement."),
             };
@@ -286,6 +300,217 @@ public sealed class MoveService(MoveDependencies dependencies) : IMoveService
             await SourceHealthProblemAsync(journal.State.Plan, cancellationToken).ConfigureAwait(false) is { } unhealthy
                 ? Refused(run, unhealthy)
                 : Back(journal, run, allowMissingDestination: true, progress, cancellationToken));
+    }
+
+    public Task<Simulation<ClosePlan>> SimulateCloseAsync(Guid jobId, CancellationToken cancellationToken) =>
+        Task.Run(
+            async () =>
+            {
+                var situation = await ReadSituationAsync(jobId, cancellationToken).ConfigureAwait(false);
+                var lines = new List<RecapLine>();
+                var warnings = new List<string>();
+                if (situation.CloseReason is { } reason)
+                {
+                    lines.Add(new("Pourquoi", reason));
+                }
+
+                if (situation.State is { } state)
+                {
+                    var deleted = state.Files.Count(f => f.Status == JobFileStatus.OriginalDeleted);
+                    var left = state.Files.Count - deleted;
+                    lines.Add(new("Ancien emplacement", $"{OriginalsPath(state)} : {Format.Count(left)} fichier(s) que PC Optimizer n'y a pas supprimé(s)"));
+                    lines.Add(new("Destination", state.DestinationPath));
+                    if (deleted > 0)
+                    {
+                        warnings.Add($"{Format.Count(deleted)} fichier(s) ne sont plus que sur le disque de destination. Gardez ce disque : s'il est seulement débranché, rebranchez-le et reprenez au lieu de retirer ce déplacement.");
+                    }
+
+                    warnings.Add("PC Optimizer ne pourra plus terminer ni annuler ce déplacement à votre place.");
+                }
+                else if (situation.CloseReason is not null)
+                {
+                    lines.Add(new("Ancien emplacement", situation.DamagedPlan?.SourcePath ?? Format.Unknown));
+                    lines.Add(new("Destination prévue", situation.DamagedPlan?.DestinationPath ?? Format.Unknown));
+                    lines.Add(new("Journal", "Conservé dans le sous-dossier « archives », pas supprimé"));
+                    warnings.Add("Vos fichiers peuvent être à l'ancien emplacement, au nouveau, ou aux deux. Comparez les deux dossiers avant de supprimer quoi que ce soit.");
+                }
+
+                return new Simulation<ClosePlan>(
+                    new(jobId),
+                    new()
+                    {
+                        Title = "Retirer ce déplacement de la liste",
+                        Description = situation.State?.Stage is MoveStage.DeletingOriginals or MoveStage.AwaitingConfirmation or MoveStage.Closing
+                            ? "Aucun fichier n'est supprimé. Si le disque de destination est perdu, les originaux restants sont remis en service à l'ancien emplacement."
+                            : "Aucun fichier n'est supprimé ni déplacé.",
+                        Lines = lines,
+                        Risk = RiskLevel.Low,
+                        Reversibility = Reversibility.Irreversible,
+                        Warnings = warnings,
+                        Blockers = situation.CloseReason is null ? [situation.Refusal ?? "Ce déplacement est introuvable."] : [],
+                    },
+                    _time);
+            },
+            cancellationToken);
+
+    public Task<ExecutionReport> CloseAsync(ConfirmedPlan<ClosePlan> plan, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        var job = plan.Consume().JobId;
+        return Task.Run(
+            async () =>
+            {
+                // Le disque a pu revenir depuis le récapitulatif : la vraie issue redevient alors possible.
+                var situation = await ReadSituationAsync(job, CancellationToken.None).ConfigureAwait(false);
+                var run = new Run("Déplacement retiré de la liste", _time.GetUtcNow(), new Dictionary<string, long>());
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    return Refused(run, "annulé avant de commencer.", ActionOutcome.Cancelled);
+                }
+
+                return situation switch
+                {
+                    { CloseReason: null } => Refused(run, situation.Refusal ?? "Ce déplacement est introuvable."),
+                    { State: null } => ArchiveDamaged(job, run),
+                    _ => await WithJobAsync(job, run.Title, (journal, open) => Task.FromResult(Closed(journal, open))).ConfigureAwait(false),
+                };
+            },
+            CancellationToken.None);
+    }
+
+    private ExecutionReport Closed(MoveJournal journal, Run run)
+    {
+        var state = journal.State;
+        try
+        {
+            Engine(journal, null).Close();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return Refused(run, Explain(e)) with { Summary = $"Ce déplacement n'a pas pu être retiré de la liste : {Explain(e)} Aucun fichier n'a été supprimé." };
+        }
+
+        return Record(run, state, HistoryKind.Move, undo: false, new()
+        {
+            Title = run.Title,
+            Outcome = state.Issues.Count > 0 ? ActionOutcome.Partial : ActionOutcome.Succeeded,
+            Summary = "Ce déplacement est retiré de la liste. Aucun fichier n'a été supprimé.",
+            Issues = Kept(state),
+            Verification = new(VerificationState.NotVerifiable, "Un disque manque ou est en panne : les fichiers n'ont pas été relus."),
+        });
+    }
+
+    private ExecutionReport ArchiveDamaged(Guid job, Run run)
+    {
+        try
+        {
+            if (_journals.Archive(job, bytes => IsDamaged(job, bytes)) is not { } archive)
+            {
+                return Refused(run, "le journal est de nouveau lisible. Actualisez la liste.");
+            }
+
+            return new()
+            {
+                Title = run.Title,
+                Outcome = ActionOutcome.Succeeded,
+                Summary = "Ce déplacement est retiré de la liste. Aucun de vos fichiers n'a été touché.",
+                Issues = [new("Journal abîmé", "Conservé ici : " + archive)],
+                Verification = new(VerificationState.Verified, "Seul le journal de PC Optimizer a été rangé ailleurs."),
+                StartedAt = run.StartedAt,
+                FinishedAt = _time.GetUtcNow(),
+            };
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return Refused(run, e.Message);
+        }
+    }
+
+    /// <param name="State">État lu, <c>null</c> si le journal est abîmé ou absent.</param>
+    /// <param name="DamagedPlan">Plan encore lisible d'un journal abîmé.</param>
+    /// <param name="CloseReason">Pourquoi ce déplacement est sans issue ; <c>null</c> si une vraie issue existe.</param>
+    /// <param name="Refusal">Quand la clôture est refusée : quoi faire à la place.</param>
+    private sealed record Situation(MoveJobState? State, MovePlan? DamagedPlan, string? CloseReason, string? Refusal);
+
+    /// <summary>La clôture abandonne des vérifications : elle n'est offerte que si aucune autre action ne peut aboutir.</summary>
+    private async Task<Situation> ReadSituationAsync(Guid job, CancellationToken cancellationToken)
+    {
+        MoveJobState state;
+        try
+        {
+            if (_journals.IsInUse(job))
+            {
+                return new(null, null, null, new MoveJobBusyException().Message);
+            }
+
+            var content = MoveJournalCodec.Decode(_journals.Read(job), job);
+            if (content.Records.Count == 0)
+            {
+                return new(null, null, null, "Ce déplacement n'a jamais commencé.");
+            }
+
+            state = MoveJobState.Replay(content.Records);
+        }
+        catch (Exception e) when (e is MoveJournalCorruptedException or InvalidOperationException)
+        {
+            return new(null, (e as MoveJournalCorruptedException)?.Plan, "Le journal de ce déplacement est abîmé.", null);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Illisible pour l'instant n'est pas abîmé : rien ne prouve que ce déplacement est sans issue.
+            return new(null, null, null, e is FileNotFoundException ? "Ce déplacement est introuvable." : e.Message);
+        }
+
+        if (state.IsClosed)
+        {
+            return new(state, null, null, "Ce déplacement est déjà terminé.");
+        }
+
+        if (state.Stage == MoveStage.Closing)
+        {
+            return new(state, null, "Ce retrait a été interrompu.", null);
+        }
+
+        var plan = state.Plan;
+        var sourceProblem = VolumeProblem(plan.SourcePath, plan.SourceVolumeSerial)
+            ?? await SourceHealthProblemAsync(plan, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (CanRollBack(state.Stage) && sourceProblem is null
+                && (state.Stage != MoveStage.AwaitingConfirmation || _files.Find(OriginalsPath(state)) is not null))
+            {
+                return new(state, null, null, "Vous pouvez encore revenir à l'ancien emplacement : c'est plus sûr que de retirer ce déplacement.");
+            }
+
+            var problem = sourceProblem
+                ?? VolumeProblem(plan.DestinationPath, plan.DestinationVolumeSerial)
+                ?? (await HealthOfAsync(plan.DestinationPath, cancellationToken).ConfigureAwait(false) == HealthState.Unhealthy
+                    ? MoveTargetAssessor.UnhealthyTarget
+                    : null)
+                ?? (state.Stage is MoveStage.AwaitingConfirmation or MoveStage.DeletingOriginals && _files.Find(state.DestinationPath) is null
+                    ? $"La copie est introuvable : {state.DestinationPath}"
+                    : null);
+            return problem is null
+                ? new(state, null, null, "Ce déplacement peut encore être terminé : reprenez-le ou confirmez-le.")
+                : new(state, null, problem, null);
+        }
+        catch (MoveIOException e)
+        {
+            return new(state, null, null, "Contrôle impossible : " + e.Message);
+        }
+    }
+
+    private static bool IsDamaged(Guid job, byte[] bytes)
+    {
+        try
+        {
+            MoveJobState.Replay(MoveJournalCodec.Decode(bytes, job).Records);
+            return false;
+        }
+        catch (Exception e) when (e is MoveJournalCorruptedException or InvalidOperationException)
+        {
+            return true;
+        }
     }
 
     private sealed record Run(string Title, DateTimeOffset StartedAt, IReadOnlyDictionary<string, long> FreeBefore);
@@ -644,7 +869,7 @@ public sealed class MoveService(MoveDependencies dependencies) : IMoveService
     }
 
     private static bool CanRollBack(MoveStage stage) =>
-        stage is not (MoveStage.DeletingOriginals or MoveStage.Completed or MoveStage.RolledBack);
+        stage is not (MoveStage.DeletingOriginals or MoveStage.Completed or MoveStage.RolledBack or MoveStage.Closing or MoveStage.Closed);
 
     private MoveJobState? Load(Guid job, List<string> blockers)
     {
@@ -678,11 +903,16 @@ public sealed class MoveService(MoveDependencies dependencies) : IMoveService
 
     private void CheckVolume(string path, string? serial, List<string> problems)
     {
-        if (_files.GetVolume(MoveNames.Parent(path)) is not { } volume || !string.Equals(volume.Serial, serial, StringComparison.OrdinalIgnoreCase))
+        if (VolumeProblem(path, serial) is { } problem)
         {
-            problems.Add($"Le disque {path[..2]} n'est pas branché, ou un autre disque a pris sa place.");
+            problems.Add(problem);
         }
     }
+
+    private string? VolumeProblem(string path, string? serial) =>
+        _files.GetVolume(MoveNames.Parent(path)) is { } volume && string.Equals(volume.Serial, serial, StringComparison.OrdinalIgnoreCase)
+            ? null
+            : $"Le disque {path[..2]} n'est pas branché, ou un autre disque a pris sa place.";
 
     /// <summary>
     /// Aperçu rapide, sans relire les contenus : compte les fichiers dont l'autre exemplaire manque ou a changé de taille.

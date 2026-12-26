@@ -49,6 +49,33 @@ public sealed class FileMoveJournalStorage(string directory) : IMoveJournalStora
 
     public IMoveJournalFile Open(Guid job) => OpenFile(job, FileMode.Open);
 
+    public string? Archive(Guid job, Func<byte[], bool> isStillUnusable)
+    {
+        ArgumentNullException.ThrowIfNull(isStillUnusable);
+        using var guard = Lock(LockPath(job));
+        if (!isStillUnusable(Read(job)))
+        {
+            return null;
+        }
+
+        var archives = Path.Combine(directory, "archives");
+        Directory.CreateDirectory(archives);
+        for (var number = 1; ; number++)
+        {
+            var suffix = number == 1 ? string.Empty : $" ({number.ToString(System.Globalization.CultureInfo.InvariantCulture)})";
+            var destination = Path.Combine(archives, job.ToString("N") + suffix + Extension);
+            try
+            {
+                File.Move(JournalPath(job), destination, overwrite: false);
+                return destination;
+            }
+            catch (IOException) when (File.Exists(destination))
+            {
+                // Une archive porte déjà ce nom : on passe au suivant.
+            }
+        }
+    }
+
     public IDisposable LockAdmission()
     {
         Directory.CreateDirectory(directory);

@@ -52,6 +52,8 @@ internal enum MoveEvent
     CopyDirectoriesDeleteIntent,
     RolledBack,
     Noted,
+    ClosingStarted,
+    Closed,
 }
 
 /// <summary>Une ligne du journal. Seuls les champs utiles à l'événement sont remplis.</summary>
@@ -86,6 +88,9 @@ internal sealed record MoveRecord(MoveEvent Event)
     public IReadOnlyList<string>? Links { get; init; }
 
     public bool? Promoted { get; init; }
+
+    /// <summary>Clôture : l'ancien emplacement doit être remis en service, le nouveau étant perdu.</summary>
+    public bool? Restoring { get; init; }
 
     public ActionIssue? Issue { get; init; }
 }
@@ -130,6 +135,15 @@ public interface IMoveJournalStorage
 
     /// <exception cref="MoveJobBusyException">Déjà ouvert ailleurs.</exception>
     IMoveJournalFile Open(Guid job);
+
+    /// <summary>
+    /// Range un journal inutilisable dans un sous-dossier, sans le modifier ni rien écraser. Il n'est plus listé.
+    /// </summary>
+    /// <param name="job">Déplacement concerné.</param>
+    /// <param name="isStillUnusable">Dernier contrôle, sous verrou : le contenu a pu changer depuis la simulation.</param>
+    /// <returns>Nouvel emplacement, ou <c>null</c> si le contrôle a dit non.</returns>
+    /// <exception cref="MoveJobBusyException">Ouvert ailleurs.</exception>
+    string? Archive(Guid job, Func<byte[], bool> isStillUnusable);
 
     /// <summary>Un seul enregistrement de nouveau déplacement à la fois, toutes instances confondues.</summary>
     /// <exception cref="MoveJobBusyException">Déjà pris.</exception>
