@@ -80,6 +80,14 @@ public sealed record CategoryAnalysis
 
     /// <summary>Extrait des éléments concernés, du plus gros au plus petit, pour la vue détaillée.</summary>
     public IReadOnlyList<CleanupItem> LargestItems { get; init; } = [];
+
+    /// <summary>
+    /// Ancienne version de Windows seulement : fichiers personnels trouvés dans Windows.old\Users.
+    /// <c>null</c> = pas encore vérifié, ce qui interdit la suppression.
+    /// </summary>
+    public int? PersonalFileCount { get; init; }
+
+    public long? PersonalFileBytes { get; init; }
 }
 
 public sealed record CleanupPlan(IReadOnlyList<CategoryAnalysis> Categories, bool CreateRestorePoint);
@@ -107,6 +115,7 @@ public interface ICleanupService
         CancellationToken cancellationToken);
 }
 
+/// <param name="FileSizeBytes">0 si le fichier n'existe pas, <c>null</c> si sa taille est illisible.</param>
 public sealed record HibernationStatus(bool? IsEnabled, long? FileSizeBytes, bool? IsLaptop);
 
 public sealed record HibernationPlan(bool Enable);

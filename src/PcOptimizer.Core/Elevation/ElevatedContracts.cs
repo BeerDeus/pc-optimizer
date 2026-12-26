@@ -30,7 +30,14 @@ public sealed record CreateRestorePointRequest : ElevatedRequest;
 public sealed record AnalyzeSystemCleanupRequest : ElevatedRequest;
 
 /// <summary>Nettoie une catégorie système. Seules les catégories de <see cref="ElevatedCategories"/> sont admises.</summary>
-public sealed record CleanSystemCategoryRequest(CleanupCategoryId Category) : ElevatedRequest;
+public sealed record CleanSystemCategoryRequest(CleanupCategoryId Category) : ElevatedRequest
+{
+    /// <summary>
+    /// Ancienne version de Windows seulement : nombre de fichiers personnels annoncés à l'utilisateur avant sa confirmation.
+    /// Le processus élevé recompte et refuse s'il en trouve davantage, ou si rien n'a été annoncé.
+    /// </summary>
+    public int? AcknowledgedPersonalFiles { get; init; }
+}
 
 public sealed record SetHibernationRequest(bool Enabled) : ElevatedRequest;
 
@@ -78,7 +85,31 @@ public sealed record ElevatedResponse
     /// <summary>Tailles mesurées par <see cref="AnalyzeSystemCleanupRequest"/> ; <c>null</c> = inconnue.</summary>
     public IReadOnlyDictionary<CleanupCategoryId, long?>? CategorySizes { get; init; }
 
+    /// <summary>Détail de chaque mesure de <see cref="AnalyzeSystemCleanupRequest"/>, y compris les notes à afficher.</summary>
+    public IReadOnlyDictionary<CleanupCategoryId, CategoryMeasurement>? CategoryMeasurements { get; init; }
+
+    /// <summary>Contrôle après action : <c>null</c> = pas pu être fait.</summary>
+    public bool? IsVerified { get; init; }
+
     public DeepDiagnostics? DeepDiagnostics { get; init; }
+}
+
+/// <summary>Mesure d'une catégorie système par le processus administrateur.</summary>
+public sealed record CategoryMeasurement
+{
+    /// <summary><c>null</c> = inconnue.</summary>
+    public long? Bytes { get; init; }
+
+    public int? Files { get; init; }
+
+    /// <summary>Momentanément impossible à nettoyer ; voir <see cref="Note"/>.</summary>
+    public bool IsBlocked { get; init; }
+
+    public string? Note { get; init; }
+
+    public int? PersonalFileCount { get; init; }
+
+    public long? PersonalFileBytes { get; init; }
 }
 
 /// <summary>Côté application : exécute un lot de demandes avec une seule fenêtre UAC.</summary>
