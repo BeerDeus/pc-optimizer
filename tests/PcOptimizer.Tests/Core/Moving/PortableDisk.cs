@@ -356,7 +356,8 @@ internal sealed class PortableMoveFileSystem(PortableDisk disk, FaultInjector fa
             _mode = mode;
             Entry = entry;
             FinalPath = path;
-            Identity = _host;
+            // Deux casses d'un même chemin désignent le même fichier sous Windows.
+            Identity = OperatingSystem.IsWindows() ? _host.ToUpperInvariant() : _host;
             if (!entry.IsDirectory)
             {
                 // Aucun verrou, sur tous les systèmes : le moteur doit rester sûr même si le fichier tenu est modifié. Le

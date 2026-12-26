@@ -47,6 +47,11 @@ internal static class PairedDeletion
         Action<long>? bytesRead,
         CancellationToken cancellationToken)
     {
+        if (WindowsPath.AreEqual(victim, twin))
+        {
+            return DeletionOutcome.Kept("Les deux emplacements désignent le même fichier.");
+        }
+
         IPinnedItem doomed;
         try
         {
