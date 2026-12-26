@@ -43,7 +43,7 @@ public sealed class HibernationService(
             Risk = enable ? RiskLevel.None : RiskLevel.Low,
             Reversibility = Reversibility.Reversible,
             RequiresElevation = true,
-            Warnings = enable ? [] : BatteryWarnings(status.IsLaptop),
+            Warnings = enable ? [] : PowerLossWarnings(status.IsLaptop),
             Blockers = blockers,
         };
         return new(new HibernationPlan(enable), recap, _time);
@@ -101,13 +101,22 @@ public sealed class HibernationService(
         _ => null,
     };
 
-    private static string[] BatteryWarnings(bool? isLaptop) => isLaptop switch
+    private static string[] PowerLossWarnings(bool? isLaptop)
     {
-        false => [],
-        true => ["Sur un PC portable en veille, si la batterie se vide, le travail non enregistré sera perdu : "
-            + "Windows ne pourra plus le mettre à l'abri sur le disque."],
-        null => ["Si ce PC est un portable : en veille, une batterie vide fera perdre le travail non enregistré."],
-    };
+        const string desktop = "Coupure de courant pendant la veille : le travail non enregistré sera perdu. "
+            + "Aujourd'hui, Windows peut en garder une copie sur le disque ; il ne pourra plus.";
+        const string laptop = "Batterie vide pendant la veille : le travail non enregistré sera perdu, "
+            + "car Windows ne pourra plus le mettre à l'abri sur le disque.";
+        const string critical = "Beaucoup de portables passent en veille prolongée quand la batterie est presque vide. "
+            + "Ce ne sera plus possible : le PC s'éteindra ou se mettra en simple veille. "
+            + "Vérifiez l'« action batterie critique » dans les options d'alimentation de Windows.";
+        return isLaptop switch
+        {
+            false => [desktop],
+            true => [laptop, critical],
+            null => [desktop, "Si ce PC est un portable. " + laptop, critical],
+        };
+    }
 
     private static string Summarize(bool enable, bool succeeded, long? freed, ElevatedResponse response)
     {

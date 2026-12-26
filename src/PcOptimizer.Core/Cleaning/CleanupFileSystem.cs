@@ -23,6 +23,9 @@ public sealed record CleanupEntry
     public DateTimeOffset Created { get; init; }
 }
 
+/// <param name="FinalPath">Chemin réel du dossier listé, lu sur le handle qui a servi à le lister.</param>
+public sealed record CleanupFolder(string FinalPath, IReadOnlyList<CleanupEntry> Entries);
+
 public enum CleanupAccess
 {
     /// <summary>Lecture des attributs seulement.</summary>
@@ -79,7 +82,8 @@ public interface ICleanupHandle : IDisposable
 /// </remarks>
 public interface ICleanupFileSystem
 {
-    IReadOnlyList<CleanupEntry> List(string directory);
+    /// <summary>L'appelant doit vérifier <see cref="CleanupFolder.FinalPath"/> : un dossier parent a pu devenir un lien.</summary>
+    CleanupFolder List(string directory);
 
     /// <summary><c>null</c> si l'élément n'existe pas.</summary>
     CleanupEntry? Find(string path);

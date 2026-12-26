@@ -500,7 +500,14 @@ public sealed class CleanupEngine
         run.CancellationToken.ThrowIfCancellationRequested();
         try
         {
-            return _files.List(directory);
+            var folder = _files.List(directory);
+            if (!WindowsPath.TryNormalize(folder.FinalPath, out var final) || !WindowsPath.AreEqual(final, directory))
+            {
+                run.Skip(SkipReason.Relocated);
+                return null;
+            }
+
+            return folder.Entries;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {

@@ -23,6 +23,18 @@ internal static partial class ElevationNative
         public uint Attributes;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    public struct SecurityAttributes
+    {
+        public uint Length;
+        public nint Descriptor;
+        public int InheritHandle;
+    }
+
+    [LibraryImport("kernel32.dll", EntryPoint = "CreateDirectoryW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static unsafe partial bool CreateDirectory(string path, SecurityAttributes* attributes);
+
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool SetDefaultDllDirectories(uint flags);

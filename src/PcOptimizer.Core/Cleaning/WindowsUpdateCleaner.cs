@@ -86,9 +86,14 @@ public sealed class WindowsUpdateCleaner(CleanupEngine engine, IUpdateActivityRe
             }
         }
 
-        // Une installation a pu commencer entre le premier contrôle et l'arrêt des services.
-        return BlockingReason(updates.Read()) is { } reason
-            ? Failure(reason)
+        // Une installation a pu commencer entre-temps. Windows Update n'est plus interrogé : cela relancerait son service.
+        if (BlockingReason(updates.ReadWithoutService()) is { } reason)
+        {
+            return Failure(reason);
+        }
+
+        return Services.Any(s => services.GetState(s) is ServiceRunState.Running or ServiceRunState.Changing)
+            ? Failure("Windows a relancé la mise à jour pendant la préparation : rien n'a été supprimé. Réessayez plus tard.")
             : CategoryMeasurements.ToResponse(
                 CleanupCategoryId.WindowsUpdateCache,
                 engine.Clean(CleanupCategoryId.WindowsUpdateCache, null, progress, cancellationToken));

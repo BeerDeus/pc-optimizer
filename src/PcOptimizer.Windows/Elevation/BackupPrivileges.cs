@@ -8,14 +8,19 @@ using PcOptimizer.Windows.Interop;
 namespace PcOptimizer.Windows.Elevation;
 
 /// <summary>
-/// Active SeBackup (lire) et SeRestore (supprimer) sur le jeton de ce processus, puis rétablit l'état précédent.
+/// Active SeBackup (lire), et SeRestore seulement pour supprimer, sur le jeton de ce processus, puis rétablit l'état précédent.
 /// SeTakeOwnership n'est pas utilisé : il obligerait à modifier propriétaire et autorisations de chaque fichier.
 /// </summary>
 public sealed class BackupPrivileges : IBackupPrivileges
 {
-    private static readonly string[] Names = ["SeBackupPrivilege", "SeRestorePrivilege"];
+    private const string Backup = "SeBackupPrivilege";
+    private const string Restore = "SeRestorePrivilege";
 
-    public IDisposable Enable()
+    public IDisposable EnableReading() => Enable(Backup);
+
+    public IDisposable EnableDeletion() => Enable(Backup, Restore);
+
+    private static Scope Enable(params string[] names)
     {
         if (!ElevationNative.OpenProcessToken(
             ElevationNative.GetCurrentProcess(), ElevationNative.TokenAdjustPrivileges | ElevationNative.TokenQuery, out var token))
@@ -26,7 +31,7 @@ public sealed class BackupPrivileges : IBackupPrivileges
         var scope = new Scope(token);
         try
         {
-            foreach (var name in Names)
+            foreach (var name in names)
             {
                 scope.Enable(name);
             }

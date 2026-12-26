@@ -7,7 +7,8 @@ using PcOptimizer.Windows.Interop;
 namespace PcOptimizer.Windows.Cleaning;
 
 /// <summary>Lance les seuls outils prévus, par chemin absolu dans System32 et avec des arguments codés en dur.</summary>
-public sealed class WindowsSystemCommands : ISystemCommandRunner
+/// <param name="scratchCleaner">Supprime le dossier de travail protégé donné à l'outil.</param>
+public sealed class WindowsSystemCommands(ScratchFolderCleaner scratchCleaner) : ISystemCommandRunner
 {
     private static readonly TimeSpan OutputTimeout = TimeSpan.FromSeconds(5);
 
@@ -17,7 +18,8 @@ public sealed class WindowsSystemCommands : ISystemCommandRunner
     public async Task<int> RunAsync(SystemCommand command, Action<string>? onLine, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        using var process = Start(command);
+        using var scratch = ProtectedScratchFolder.Create(Path.Combine(WindowsDirectory, "Temp"), scratchCleaner);
+        using var process = Start(command, scratch.Path);
         var output = ReadLinesAsync(process.StandardOutput, onLine);
         var errors = ReadLinesAsync(process.StandardError, null);
         try
@@ -44,20 +46,22 @@ public sealed class WindowsSystemCommands : ISystemCommandRunner
         return process.ExitCode;
     }
 
-    internal static ProcessStartInfo Describe(SystemCommand command)
+    /// <summary>Lu par l'API et non par %SystemRoot%, que l'utilisateur peut redéfinir pour ses processus élevés.</summary>
+    private static string WindowsDirectory => Path.GetDirectoryName(Environment.SystemDirectory)!;
+
+    internal static ProcessStartInfo Describe(SystemCommand command, string scratch)
     {
         var (tool, arguments) = command switch
         {
             SystemCommand.HibernationOn => ("powercfg.exe", new[] { "/hibernate", "on" }),
             SystemCommand.HibernationOff => ("powercfg.exe", ["/hibernate", "off"]),
-            SystemCommand.AnalyzeComponentStore => ("dism.exe", ["/English", "/Online", "/Cleanup-Image", "/AnalyzeComponentStore"]),
-            SystemCommand.CleanComponentStore => ("dism.exe", ["/Online", "/Cleanup-Image", "/StartComponentCleanup"]),
+            SystemCommand.AnalyzeComponentStore => ("dism.exe", ["/English", "/Online", "/Cleanup-Image", "/AnalyzeComponentStore", "/ScratchDir:" + scratch]),
+            SystemCommand.CleanComponentStore => ("dism.exe", ["/Online", "/Cleanup-Image", "/StartComponentCleanup", "/ScratchDir:" + scratch]),
             _ => throw new ArgumentOutOfRangeException(nameof(command)),
         };
 
-        // Lu par l'API et non par %SystemRoot%, que l'utilisateur peut redéfinir pour ses processus élevés.
         var system = Environment.SystemDirectory;
-        var windows = Path.GetDirectoryName(system)!;
+        var windows = WindowsDirectory;
         var encoding = CodePagesEncodingProvider.Instance.GetEncoding((int)CleaningNative.GetOEMCP()) ?? Encoding.UTF8;
         var info = new ProcessStartInfo(Path.Combine(system, tool), arguments)
         {
@@ -81,16 +85,16 @@ public sealed class WindowsSystemCommands : ISystemCommandRunner
         info.Environment["ComSpec"] = Path.Combine(system, "cmd.exe");
         info.Environment["PATH"] = $"{system};{windows};{Path.Combine(system, "Wbem")}";
 
-        // DISM extrait et exécute des fichiers dans TEMP : pas dans un dossier que l'utilisateur peut modifier.
-        info.Environment["TEMP"] = info.Environment["TMP"] = Path.Combine(windows, "Temp");
+        // DISM extrait et exécute des fichiers dans TEMP : pas dans un dossier où l'utilisateur peut écrire.
+        info.Environment["TEMP"] = info.Environment["TMP"] = scratch;
         return info;
     }
 
-    private static Process Start(SystemCommand command)
+    private static Process Start(SystemCommand command, string scratch)
     {
         try
         {
-            return Process.Start(Describe(command)) ?? throw new IOException("Processus non créé.");
+            return Process.Start(Describe(command, scratch)) ?? throw new IOException("Processus non créé.");
         }
         catch (Win32Exception e)
         {

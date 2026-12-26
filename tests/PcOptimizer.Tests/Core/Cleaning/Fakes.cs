@@ -23,8 +23,11 @@ internal sealed class FakeRecycleBin : IRecycleBin
 
     public IReadOnlyList<RecycleBinUsage> Query() => [.. Content.Select(c => new RecycleBinUsage(c.Key, c.Value.Bytes, c.Value.Items))];
 
+    public List<string> Emptied { get; } = [];
+
     public void Empty(string root)
     {
+        Emptied.Add(root);
         if (Refused.Contains(root))
         {
             throw new IOException("Refus fictif.");
@@ -38,7 +41,18 @@ internal sealed class FakeUpdates : IUpdateActivityReader
 {
     public UpdateActivity Activity { get; set; }
 
-    public UpdateActivity Read() => Activity;
+    public UpdateActivity ActivityWithoutService { get; set; }
+
+    /// <summary>Appelé à chaque interrogation de Windows Update, interdite une fois son service arrêté.</summary>
+    public Action? OnRead { get; set; }
+
+    public UpdateActivity Read()
+    {
+        OnRead?.Invoke();
+        return Activity;
+    }
+
+    public UpdateActivity ReadWithoutService() => ActivityWithoutService;
 }
 
 internal sealed class FakeServiceController : IServiceController
@@ -83,12 +97,16 @@ internal sealed class FakePrivileges : IBackupPrivileges
 {
     public int Active { get; private set; }
 
-    public int Uses { get; private set; }
+    public List<string> Uses { get; } = [];
 
-    public IDisposable Enable()
+    public IDisposable EnableReading() => Enable("lecture");
+
+    public IDisposable EnableDeletion() => Enable("suppression");
+
+    private Scope Enable(string kind)
     {
         Active++;
-        Uses++;
+        Uses.Add(kind);
         return new Scope(this);
     }
 
@@ -170,8 +188,10 @@ internal sealed class FakeStorage : IStorageInventory
         ? Task.FromException<StorageSnapshot>(new InvalidOperationException("WMI fictif en panne"))
         : Task.FromResult(new StorageSnapshot(
             [
-                new() { Number = 0, Health = new() { State = SystemHealth } },
-                new() { Number = 1, Health = new() { State = DataHealth } },
+                new() { Number = 0, Bus = BusKind.Nvme, IsRemovable = false, Health = new() { State = SystemHealth } },
+                new() { Number = 1, Bus = BusKind.Sata, IsRemovable = false, Health = new() { State = DataHealth } },
+                new() { Number = 2, Bus = BusKind.Usb, IsRemovable = true, Health = new() { State = HealthState.Healthy } },
+                new() { Number = 3, Health = new() { State = HealthState.Healthy } },
             ],
             [
                 new()
@@ -180,6 +200,8 @@ internal sealed class FakeStorage : IStorageInventory
                     FreeBytes = FreeBytes.TryDequeue(out var free) ? free : 1000,
                 },
                 new() { Root = @"D:\", Kind = VolumeKind.Fixed, FreeBytes = 5000, DiskNumbers = [1] },
+                new() { Root = @"E:\", Kind = VolumeKind.Fixed, FreeBytes = 5000, DiskNumbers = [2] },
+                new() { Root = @"F:\", Kind = VolumeKind.Fixed, FreeBytes = 5000, DiskNumbers = [3] },
             ]));
 }
 

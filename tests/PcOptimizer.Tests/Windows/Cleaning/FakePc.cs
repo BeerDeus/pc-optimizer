@@ -3,6 +3,7 @@ using PcOptimizer.Core.Cleaning;
 using PcOptimizer.Core.Safety;
 using PcOptimizer.Windows.Cleaning;
 using PcOptimizer.Windows.FileSystem;
+using PcOptimizer.Windows.Interop;
 using PcOptimizer.Windows.Safety;
 
 namespace PcOptimizer.Tests.Windows.Cleaning;
@@ -43,7 +44,7 @@ internal sealed class FakePc : ISystemLocationsProvider, IDisposable
 
     public SystemLocations Get() => Locations;
 
-    public CleanupEngine CreateEngine(ICleanupFileSystem files) => new(files, new PathGuard(this, new WindowsPathResolver()), this);
+    public CleanupEngine CreateEngine(ICleanupFileSystem files) => new(files, new PathGuard(this, new WindowsPathResolver()), this, null, () => TimeSpan.FromHours(1));
 
     /// <summary>Crée un fichier dans le dossier Temp fictif, chemins longs compris.</summary>
     public string TempFile(string relative, string content = "contenu") => Write(Path.Combine(Temp, relative), content);
@@ -55,10 +56,9 @@ internal sealed class FakePc : ISystemLocationsProvider, IDisposable
         return path;
     }
 
-    /// <summary>Vieillit un dossier et tout son contenu, sans traverser les liens.</summary>
+    /// <summary>Vieillit un dossier et tout son contenu, date de changement NTFS comprise, sans traverser les liens.</summary>
     public static void MakeOld(string directory)
     {
-        var old = DateTime.UtcNow.AddDays(-30);
         foreach (var entry in new DirectoryInfo(ExtendedPath.Add(directory)).EnumerateFileSystemInfos())
         {
             if (entry.Attributes.HasFlag(FileAttributes.ReparsePoint))
@@ -71,9 +71,28 @@ internal sealed class FakePc : ISystemLocationsProvider, IDisposable
                 MakeOld(entry.FullName);
             }
 
-            entry.CreationTimeUtc = old;
-            entry.LastWriteTimeUtc = old;
+            SetDates(entry.FullName, DateTime.UtcNow.AddDays(-30), alsoChangeTime: true);
         }
+    }
+
+    /// <param name="alsoChangeTime">Faux pour imiter un installateur, qui ne restaure que les dates visibles.</param>
+    public static unsafe void SetDates(string path, DateTime date, bool alsoChangeTime)
+    {
+        using var handle = FileNative.CreateFile(
+            ExtendedPath.Add(path),
+            MoveNative.FileWriteAttributes | FileNative.FileReadAttributes,
+            FileNative.ShareAll,
+            0,
+            FileNative.OpenExisting,
+            FileNative.FlagBackupSemantics | FileNative.FlagOpenReparsePoint,
+            0);
+        Assert.False(handle.IsInvalid, path);
+        var ticks = date.ToFileTimeUtc();
+
+        // 0 = ne pas toucher à cette date, ni aux attributs.
+        var info = new MoveNative.BasicInformation { Creation = ticks, LastWrite = ticks, Change = alsoChangeTime ? ticks : 0 };
+        Assert.True(FileNative.SetFileInformationByHandle(
+            handle, MoveNative.FileBasicInfo, &info, (uint)sizeof(MoveNative.BasicInformation)), path);
     }
 
     public void Dispose() => Folder.Dispose();
