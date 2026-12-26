@@ -246,7 +246,7 @@ public sealed partial class CleanupViewModel : ScreenViewModel
         {
             // Même après un échec : une partie a pu être supprimée, les tailles affichées ne sont plus vraies.
             await ReadVolumeAsync();
-            await RunAnalysisAsync("Analyse du nettoyage", (progress, token) => _cleanup.AnalyzeAsync(progress, token), keepSelection: false);
+            await RunAnalysisAsync("Analyse du nettoyage", (progress, token) => _cleanup.AnalyzeAsync(progress, token), keepSelection: false, isAfterCleanup: true);
         }
     }
 
@@ -286,13 +286,20 @@ public sealed partial class CleanupViewModel : ScreenViewModel
     private async Task RunAnalysisAsync(
         string title,
         Func<IProgress<OperationProgress>, CancellationToken, Task<IReadOnlyList<CategoryAnalysis>>> analyze,
-        bool keepSelection)
+        bool keepSelection,
+        bool isAfterCleanup = false)
     {
         IReadOnlyList<CategoryAnalysis>? analyses = null;
         var result = await _operations.RunAsync(title, async (progress, token) => analyses = await analyze(progress, token));
         if (result.Status == OperationStatus.Completed && analyses is not null)
         {
             ShowRows(analyses, keepSelection);
+        }
+        else if (isAfterCleanup)
+        {
+            // Les tailles d'avant le nettoyage sont fausses : mieux vaut une liste vide.
+            ShowRows([], keepSelection: false);
+            ShowNotice(NoticeKind.Information, "Le nettoyage est fait, mais les nouvelles tailles n'ont pas été mesurées. Relancez l'analyse pour les voir.");
         }
         else if (result.Status == OperationStatus.Cancelled)
         {

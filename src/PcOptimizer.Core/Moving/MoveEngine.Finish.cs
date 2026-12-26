@@ -221,7 +221,7 @@ internal sealed partial class MoveEngine
 
         var root = CurrentOriginalRoot();
         var survey = OriginalsSurvey.Read(files, State, root);
-        if (files.Find(root) is null || (destinationPresent && survey.IsMuchMissing))
+        if (survey.IsRootMissing || (destinationPresent && survey.IsMuchMissing))
         {
             RequireVolume(Plan.SourcePath, Plan.SourceVolumeSerial, "d'origine");
             throw new MoveFailedException(survey.Refusal);
@@ -253,7 +253,7 @@ internal sealed partial class MoveEngine
 
         var survey = OriginalsSurvey.Read(files, State, originals);
         RequireVolume(Plan.SourcePath, Plan.SourceVolumeSerial, "d'origine");
-        if (files.Find(originals) is null || (destinationPresent && survey.IsMuchMissing))
+        if (survey.IsRootMissing || (destinationPresent && survey.IsMuchMissing))
         {
             // Sans leur jumeau, ces copies ne seront pas retirées : Windows doit continuer à les montrer.
             Note(moved, survey.Refusal);

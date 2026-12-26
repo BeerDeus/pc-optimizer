@@ -68,7 +68,7 @@ public sealed record MoveJobRow(
         ({ } problem, _) => ("À vérifier", problem, BadgeTone.Danger),
         (_, MoveStage.AwaitingConfirmation) => (
             "Tout est là ?",
-            "La copie est vérifiée et déjà utilisée. Les originaux existent encore : la place n'est pas libérée. "
+            "La copie est vérifiée. Les originaux existent encore : la place n'est pas libérée. "
             + "Ouvrez quelques fichiers au nouvel emplacement, puis confirmez.",
             BadgeTone.Information),
         (_, MoveStage.DeletingOriginals) => (
@@ -77,11 +77,15 @@ public sealed record MoveJobRow(
             BadgeTone.Attention),
         (_, MoveStage.RollingBack) => (
             "Interrompu",
-            "Le retour à l'ancien emplacement s'est arrêté en route. Vos originaux sont en place : il reste à retirer la copie.",
+            "Le retour à l'ancien emplacement s'est arrêté en route. Il reste à remettre l'ancien emplacement en service ou à retirer la copie : vous pouvez reprendre.",
+            BadgeTone.Attention),
+        (_, MoveStage.Closing) => (
+            "Interrompu",
+            "Le retrait de la liste s'est arrêté en route. Aucun fichier n'a été supprimé : vous pouvez reprendre.",
             BadgeTone.Attention),
         _ => (
             "Interrompu",
-            $"La copie s'est arrêtée après {Format.Size(job.CopiedBytes)} sur {Format.Size(job.Plan.TotalBytes)}. Vos fichiers d'origine sont intacts.",
+            $"La copie s'est arrêtée après {Format.Size(job.CopiedBytes)} sur {Format.Size(job.Plan.TotalBytes)}. PC Optimizer n'a pas touché à vos fichiers d'origine.",
             BadgeTone.Attention),
     };
 }
@@ -112,6 +116,10 @@ public sealed record MoveSource(string Path, string Name, bool IsFolder, KnownFo
 public sealed partial class MoveViewModel : ScreenViewModel
 {
     /// <summary>Vrai aussi pendant une fermeture : le journal du déplacement permet de reprendre exactement où il en était.</summary>
+    private const string SafeToInterruptDeletion =
+        "Vous pouvez fermer sans rien perdre : chaque original n'est supprimé qu'après relecture de sa copie. "
+        + "PC Optimizer vous proposera de reprendre à la prochaine ouverture.";
+
     private const string SafeToInterrupt =
         "Vous pouvez fermer sans rien perdre : le déplacement s'arrêtera, vos fichiers d'origine resteront en place, "
         + "et PC Optimizer vous proposera de le reprendre à la prochaine ouverture.";
@@ -341,8 +349,7 @@ public sealed partial class MoveViewModel : ScreenViewModel
             {
                 Gauge = await AfterDeletionAsync(row.From, gain),
                 StopText = "Si vous arrêtez, les originaux déjà supprimés ne reviennent pas : leur copie vérifiée est au nouvel emplacement. Vous pourrez reprendre.",
-                InterruptionText = "Vous pouvez fermer sans rien perdre : chaque original n'est supprimé qu'après relecture de sa copie. "
-                    + "PC Optimizer vous proposera de reprendre à la prochaine ouverture.",
+                InterruptionText = SafeToInterruptDeletion,
             };
         });
     }
@@ -393,7 +400,7 @@ public sealed partial class MoveViewModel : ScreenViewModel
                 Description = row.Explanation,
                 Lines = [new("Ancien emplacement", row.From), new("Nouvel emplacement", row.To)],
                 Risk = isDeleting ? RiskLevel.Medium : RiskLevel.Low,
-                Reversibility = isDeleting ? Reversibility.Irreversible : Reversibility.Reversible,
+                Reversibility = isDeleting || row.Job.Stage == MoveStage.RollingBack ? Reversibility.Irreversible : Reversibility.Reversible,
             })),
             simulation => Task.FromResult(RecapRequest.Create(
                 simulation,
@@ -407,7 +414,7 @@ public sealed partial class MoveViewModel : ScreenViewModel
                     MoveStage.RollingBack => "Si vous arrêtez, vos originaux restent en place et vous pourrez terminer plus tard.",
                     _ => "Annuler retire la copie incomplète. Vos fichiers d'origine restent en place.",
                 },
-                InterruptionText = SafeToInterrupt,
+                InterruptionText = isDeleting ? SafeToInterruptDeletion : SafeToInterrupt,
             }));
     }
 

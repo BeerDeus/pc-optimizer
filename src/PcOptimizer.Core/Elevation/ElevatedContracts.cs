@@ -80,6 +80,9 @@ public sealed record ElevatedResponse
 
     public int ProcessedCount { get; init; }
 
+    /// <summary>Vrai si l'action a commencé sans que l'on sache jusqu'où elle est allée.</summary>
+    public bool IsUncertain { get; init; }
+
     public IReadOnlyList<ActionIssue> Issues { get; init; } = [];
 
     /// <summary>Tailles mesurées par <see cref="AnalyzeSystemCleanupRequest"/> ; <c>null</c> = inconnue.</summary>

@@ -48,7 +48,7 @@ public static class LaunchSafety
 
         if (surroundings.ExecutableFolderFiles.FirstOrDefault(f => IsPlanted(f, surroundings.ExecutableName, isSystemLibrary)) is { } planted)
         {
-            return $"Le fichier « {planted} », placé à côté de PC Optimizer, porte le nom d'un composant de Windows. Par sécurité, les droits "
+            return $"Le fichier « {planted} », placé à côté de PC Optimizer, peut changer le fonctionnement du programme. Par sécurité, les droits "
                 + "administrateur ne sont pas demandés. Déplacez PC Optimizer seul dans un dossier vide, puis relancez-le.";
         }
 
@@ -62,6 +62,13 @@ public static class LaunchSafety
     {
         // « PCOptimizer.exe.local » demanderait à Windows de préférer les DLL de ce dossier.
         if (file.Equals(executableName + ".local", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        // Le .exe unique lit « PCOptimizer.runtimeconfig.dev.json » : ce réglage peut lui faire charger n'importe quelle DLL.
+        var stem = Path.GetFileNameWithoutExtension(executableName) + ".";
+        if (file.StartsWith(stem, StringComparison.OrdinalIgnoreCase) && file.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
         {
             return true;
         }

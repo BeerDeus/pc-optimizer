@@ -66,7 +66,7 @@ public static class GameManifests
                 : (long?)null;
             return new(GameLauncher.Epic, Text(root, "DisplayName") ?? MoveNames.Leaf(path), path, size, IsOn(systemDrive, path));
         }
-        catch (JsonException)
+        catch (Exception e) when (e is JsonException or InvalidOperationException)
         {
             // Manifeste en cours d'écriture ou abîmé : ce jeu n'est pas listé.
             return null;

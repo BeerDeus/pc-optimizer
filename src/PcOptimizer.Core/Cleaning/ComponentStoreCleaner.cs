@@ -164,6 +164,7 @@ public sealed class ComponentStoreCleaner(ISystemCommandRunner commands, IUpdate
             return new()
             {
                 Status = ElevatedStatus.Cancelled,
+                IsUncertain = true,
                 Message = "Le nettoyage des anciennes mises à jour a été interrompu. Windows peut encore terminer l'étape en cours "
                     + "en arrière-plan ; ce qui a déjà été retiré ne revient pas.",
             };

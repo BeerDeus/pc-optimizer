@@ -220,6 +220,30 @@ public class MoveReviewTests
         bench.AssertNothingLost();
     }
 
+    /// <summary>L'ancien emplacement est alors un lien vers la copie : ses fichiers ne sont pas des originaux.</summary>
+    [Fact]
+    public async Task B1_final_dossier_mis_de_cote_supprime_le_retour_est_refuse()
+    {
+        using var bench = MoveBench.Create("dossier avec lien");
+        var session = bench.Start();
+        await session.MoveAsync(bench.Request);
+        var job = await session.OnlyJobAsync();
+        var confirmed = (await session.Service.SimulateRollbackAsync(job.Id, default)).Confirm();
+        foreach (var file in Directory.GetFiles(bench.Disk.Host(bench.Aside(job)), "*", SearchOption.AllDirectories))
+        {
+            File.SetAttributes(file, FileAttributes.Normal);
+        }
+
+        Directory.Delete(bench.Disk.Host(bench.Aside(job)), recursive: true);
+
+        Assert.False((await session.Service.SimulateRollbackAsync(job.Id, default)).Recap.CanConfirm);
+        var report = await session.Service.RollbackAsync(confirmed, null, default);
+        Assert.Equal(ActionOutcome.Failed, report.Outcome);
+        Assert.DoesNotContain("sont présents", report.Summary + report.Verification.Message, StringComparison.Ordinal);
+        Assert.Equal(MoveStage.AwaitingConfirmation, (await session.OnlyJobAsync()).Stage);
+        bench.AssertOriginalsAt(bench.Destination);
+    }
+
     [Theory]
     [InlineData("dossier connu")]
     [InlineData("dossier avec lien")]

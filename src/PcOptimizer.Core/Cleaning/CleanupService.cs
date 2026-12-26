@@ -561,11 +561,12 @@ public sealed class CleanupService : ICleanupService
     }
 
     /// <summary>L'issue se lit dans le titre, y compris plus tard dans l'historique.</summary>
-    private static string ResultTitle(ActionOutcome outcome, long? freed, int processed) => outcome switch
+    private static string ResultTitle(ActionOutcome outcome, long? freed, int processed, bool isUncertain) => outcome switch
     {
         ActionOutcome.Succeeded => "Nettoyage terminé",
         ActionOutcome.Partial => "Nettoyage terminé en partie",
         _ when freed is > 0 || processed > 0 => "Nettoyage interrompu",
+        _ when isUncertain => "Nettoyage interrompu, résultat inconnu",
         _ => "Rien n'a été supprimé",
     };
 
@@ -584,6 +585,7 @@ public sealed class CleanupService : ICleanupService
         {
             freed is > 0 ? $"{Format.Size(freed)} libérés."
                 : categories.Exists(r => r is { IsDone: true, Freed: null }) ? "Nettoyage terminé ; l'espace gagné n'est pas mesurable séparément."
+                : categories.Exists(r => r.IsUncertain) ? "On ne sait pas combien d'espace a été libéré."
                 : "Aucun espace libéré.",
         };
         if (outcome == ActionOutcome.Cancelled)
@@ -604,7 +606,7 @@ public sealed class CleanupService : ICleanupService
 
         return new()
         {
-            Title = ResultTitle(outcome, freed, categories.Sum(r => r.Processed)),
+            Title = ResultTitle(outcome, freed, categories.Sum(r => r.Processed), categories.Exists(r => r.IsUncertain)),
             Outcome = outcome,
             Summary = string.Join(" ", summary),
             FreedBytes = freed,
@@ -708,6 +710,9 @@ public sealed class CleanupService : ICleanupService
 
         public bool IsFailed { get; init; }
 
+        /// <summary>Commencé, mais arrêté sans résultat connu.</summary>
+        public bool IsUncertain { get; init; }
+
         public bool IsDeclined { get; init; }
 
         public bool IsRestorePoint { get; init; }
@@ -743,6 +748,7 @@ public sealed class CleanupService : ICleanupService
                 IsCancelled = response.Status == ElevatedStatus.Cancelled,
                 IsFailed = failed,
                 IsDeclined = response.Status == ElevatedStatus.Declined,
+                IsUncertain = response.IsUncertain,
                 IsVerified = response.IsVerified,
             };
         }

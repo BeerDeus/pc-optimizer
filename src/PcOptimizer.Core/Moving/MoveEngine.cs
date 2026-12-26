@@ -523,7 +523,10 @@ internal sealed partial class MoveEngine(
                 throw new MoveFailedException($"« {file.RelativePath} » porte le nom d'une copie précédente gardée par sécurité. Renommez l'original.");
             }
 
-            var isRedundant = validated is null
+            // Le compte rendu a promis de garder l'exemplaire d'un fichier supprimé pendant la copie, puis recréé sous ce nom.
+            var isPromised = State.Files.Any(f => f.Status == JobFileStatus.Vanished
+                && string.Equals(f.RelativePath, file.RelativePath, StringComparison.OrdinalIgnoreCase));
+            var isRedundant = isPromised ? false : validated is null
                 ? isUnchanged || isOwnFragment
                 : original.ComputeFingerprint(null, cancellationToken).Covers(validated);
             if (isRedundant)

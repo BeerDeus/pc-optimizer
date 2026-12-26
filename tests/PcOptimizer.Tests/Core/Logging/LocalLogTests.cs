@@ -8,7 +8,8 @@ public sealed class LocalLogTests : IDisposable
     private readonly string _directory = Path.Join(Path.GetTempPath(), "pcopt-journal-" + Guid.NewGuid().ToString("N"));
 
     [Theory]
-    [InlineData(@"Access to the path 'C:\Users\Léa\Documents\impôts 2025.pdf' is denied.", "Access to the path '[emplacement]' is denied.")]
+    [InlineData(@"Access to the path 'C:\Users\Léa\Documents\impôts 2025.pdf' is denied.", "Access to the path '[emplacement]")]
+    [InlineData(@"'C:\Users\Zoé\Documents\Lettre d'avocat.pdf'", "'[emplacement]")]
     [InlineData(@"Fichier introuvable : D:\Photos\été.jpg", "Fichier introuvable : [emplacement]")]
     [InlineData(@"\\?\C:\Users\Léa\a.txt", "[emplacement]")]
     [InlineData(@"\\serveur\partage\dossier", "[emplacement]")]

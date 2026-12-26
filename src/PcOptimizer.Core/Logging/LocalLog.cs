@@ -71,7 +71,8 @@ public sealed partial class LocalLog(string directory, TimeProvider? time = null
         return text.AppendLine().ToString();
     }
 
-    // Lettre de lecteur, chemin réseau ou chemin étendu, jusqu'au guillemet ou à la fin de la ligne.
-    [GeneratedRegex("""(?:\b[A-Za-z]:[\\/]|\\\\)[^'"»\r\n]*""")]
+    // Lettre de lecteur, chemin réseau ou chemin étendu, jusqu'à la fin de la ligne : un nom de fichier peut contenir
+    // une apostrophe ou un guillemet.
+    [GeneratedRegex("""(?:\b[A-Za-z]:[\\/]|\\\\)[^\r\n]*""")]
     private static partial Regex LocationPattern();
 }

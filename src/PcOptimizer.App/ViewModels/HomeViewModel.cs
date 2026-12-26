@@ -150,7 +150,7 @@ public sealed partial class HomeViewModel : ScreenViewModel
 
         if (jobs.Any(j => j.WasInterrupted))
         {
-            return (NoticeKind.Warning, "Un déplacement a été interrompu. Aucun fichier n'est perdu : vous pouvez le reprendre ou revenir en arrière.");
+            return (NoticeKind.Warning, "Un déplacement a été interrompu. Ouvrez l'écran Déplacement pour le reprendre.");
         }
 
         return jobs.Any(j => j.Stage == MoveStage.AwaitingConfirmation)

@@ -19,7 +19,9 @@ public class MoveSimulationTests
         var session = bench.Start();
         var simulation = await session.Service.SimulateAsync(bench.Request, null, default);
         Assert.Empty(simulation.Recap.Blockers);
-        Assert.Empty(simulation.Recap.Warnings);
+        // Seul avertissement permis : hors du profil, les fichiers ne sont plus fermés aux autres comptes.
+        Assert.All(simulation.Recap.Warnings, w => Assert.Contains("autres comptes", w, StringComparison.Ordinal));
+        Assert.Equal(bench.Source.Contains(@"\Users\", StringComparison.Ordinal) ? 1 : 0, simulation.Recap.Warnings.Count);
         Assert.Equal(Reversibility.Reversible, simulation.Recap.Reversibility);
         Assert.Equal(0, session.Faults.Count);
         Assert.Equal(before, bench.Disk.AllFiles());

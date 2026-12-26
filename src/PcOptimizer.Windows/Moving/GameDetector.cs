@@ -90,12 +90,20 @@ public sealed class GameDetector : IGameDetector
         }
     }
 
+    /// <summary>Un vrai manifeste fait quelques Ko : au-delà, le fichier est ignoré.</summary>
+    private const long MaxManifestBytes = 4 * 1024 * 1024;
+
     private static string? Read(string file)
     {
         try
         {
-            using var reader = new StreamReader(
-                new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+            using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            if (stream.Length > MaxManifestBytes)
+            {
+                return null;
+            }
+
+            using var reader = new StreamReader(stream);
             return reader.ReadToEnd();
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

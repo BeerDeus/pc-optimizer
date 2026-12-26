@@ -1033,7 +1033,7 @@ public sealed class MoveService(MoveDependencies dependencies) : IMoveService
             var isInService = state.SwitchedAt is not null || state.KnownFolderNew is not null || state.OriginalRenameStarted;
             var root = LocateOriginals(state);
             var survey = OriginalsSurvey.Read(_files, state, root);
-            if (isInService && _files.Find(root) is null)
+            if (isInService && survey.IsRootMissing)
             {
                 blockers.Add($"L'ancien emplacement est introuvable ({root}) : il n'y a rien à remettre en service.");
                 return RiskLevel.High;

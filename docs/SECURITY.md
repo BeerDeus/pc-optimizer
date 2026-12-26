@@ -49,7 +49,7 @@ Le danger vient de l'ordre de recherche de .NET. Pour chaque DLL demandée, mêm
 
 | Moment | Mesure |
 |---|---|
-| Juste avant la fenêtre UAC (`LaunchSafety`) | Refus si le dossier d'extraction contient autre chose que des `*_cor3.dll`, si le dossier du `.exe` contient un fichier portant le nom d'une DLL de System32 ou un `PCOptimizer.exe.local`, ou si une variable `DOTNET_*`, `CORECLR_*`, `COMPlus_*` ou `COR_*` est définie pour l'utilisateur. Refus aussi si ce contrôle est impossible |
+| Juste avant la fenêtre UAC (`LaunchSafety`) | Refus si le dossier d'extraction contient autre chose que des `*_cor3.dll`, si le dossier du `.exe` contient un fichier portant le nom d'une DLL de System32 un `PCOptimizer.exe.local` (fichier ou dossier) ou un réglage `PCOptimizer.*.json` (le `.exe` lit `PCOptimizer.runtimeconfig.dev.json`, qui peut lui faire charger une DLL), ou si une variable `DOTNET_*`, `CORECLR_*`, `COMPlus_*` ou `COR_*` est définie pour l'utilisateur. Refus aussi si ce contrôle est impossible |
 | Début du travailleur (`NativeLibraryHardening`) | Toute DLL de Windows demandée par une assembly .NET est chargée depuis System32 par chemin complet ; les plus courantes sont préchargées ; `SetDefaultDllDirectories(System32)` pour le reste |
 | Pendant tout le travailleur | WPF n'est jamais initialisé : `Program.Main` aiguille avant toute référence à WPF. Aucune DLL extraite n'est nécessaire |
 | À la compilation | `StartupHookSupport=false`, `EventSourceSupport=false` |

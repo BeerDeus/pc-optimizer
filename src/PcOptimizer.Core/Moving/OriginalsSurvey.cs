@@ -6,6 +6,12 @@ namespace PcOptimizer.Core.Moving;
 internal sealed record OriginalsSurvey(int Total, int Missing, int Changed)
 {
     /// <summary>
+    /// L'emplacement des originaux n'existe plus, ou n'est qu'un lien : souvent NOTRE lien vers la copie, dont les fichiers
+    /// ne doivent surtout pas être pris pour des originaux.
+    /// </summary>
+    public bool IsRootMissing { get; init; }
+
+    /// <summary>
     /// Plus d'un original sur vingt manque : l'ancien emplacement est nettement moins complet que la copie, qui doit rester
     /// en service.
     /// </summary>
@@ -19,6 +25,13 @@ internal sealed record OriginalsSurvey(int Total, int Missing, int Changed)
     /// <param name="root">Emplacement actuel des originaux.</param>
     public static OriginalsSurvey Read(IMoveFileSystem files, MoveJobState state, string root)
     {
+        var place = files.Find(root);
+        if (place is null or { IsLink: true })
+        {
+            var count = state.Files.Count(f => f.Status != JobFileStatus.Vanished);
+            return new(count, count, 0) { IsRootMissing = true };
+        }
+
         var (total, missing, changed) = (0, 0, 0);
         foreach (var file in state.Files.Where(f => f.Status != JobFileStatus.Vanished))
         {
@@ -46,7 +59,11 @@ internal sealed record RecentWork(IReadOnlyList<string> Modified, IReadOnlyList<
     /// <exception cref="MoveIOException">Inventaire impossible.</exception>
     public static RecentWork Read(IMoveFileSystem files, MoveJobState state, CancellationToken cancellationToken)
     {
-        var known = state.Files.Where(f => f.Fingerprint is not null).ToDictionary(f => f.RelativePath, StringComparer.OrdinalIgnoreCase);
+        var known = state.Files
+            .Where(f => f.Fingerprint is not null && f.Status != JobFileStatus.Vanished)
+            .GroupBy(f => f.RelativePath, StringComparer.OrdinalIgnoreCase)
+            // Un fichier supprimé puis recréé pendant la copie a plusieurs entrées : la dernière décrit la copie actuelle.
+            .ToDictionary(g => g.Key, g => g.Last(), StringComparer.OrdinalIgnoreCase);
         var modified = known.Values
             .Where(f =>
             {

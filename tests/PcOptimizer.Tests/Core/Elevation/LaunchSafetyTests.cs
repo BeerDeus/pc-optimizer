@@ -20,6 +20,8 @@ public class LaunchSafetyTests
     [InlineData("KERNEL32.DLL")]
     [InlineData("kernel32")]
     [InlineData("PCOptimizer.exe.local")]
+    [InlineData("PCOptimizer.runtimeconfig.dev.json")]
+    [InlineData("pcoptimizer.deps.json")]
     public void Un_fichier_au_nom_d_une_DLL_de_Windows_a_cote_du_programme_est_refuse(string file) =>
         Assert.Contains(file, Find(Clean with { ExecutableFolderFiles = [.. Clean.ExecutableFolderFiles, file] }), StringComparison.Ordinal);
 

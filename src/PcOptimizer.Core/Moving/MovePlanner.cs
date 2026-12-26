@@ -379,6 +379,13 @@ internal sealed class MovePlanner(
                 Warn(notice.Message);
             }
         }
+
+        // Le profil est fermé aux autres comptes par des droits hérités, qui ne suivent pas les fichiers sur un autre disque.
+        if (WindowsPath.TryNormalize(source, out var original) && WindowsPath.Segments(original) is [var top, ..]
+            && string.Equals(top, "Users", WindowsPath.Comparison))
+        {
+            Warn("Sur ce disque, les autres comptes de ce PC pourront peut-être ouvrir ces fichiers : ils ne seront plus protégés par votre dossier personnel.");
+        }
     }
 
     private async Task CheckGamesAsync(string source, CancellationToken cancellationToken)

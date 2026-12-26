@@ -165,6 +165,7 @@ public static class ElevatedClientSession
                 return new()
                 {
                     Status = ElevatedStatus.Failed,
+                    IsUncertain = true,
                     Message = "Le processus administrateur s'est arrêté avant de répondre : on ne sait pas si cette action est allée "
                         + "jusqu'au bout. Relancez l'analyse pour voir l'état réel.",
                 };
