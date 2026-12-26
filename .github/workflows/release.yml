@@ -8,24 +8,19 @@ permissions:
   contents: read
 
 jobs:
-  build:
-    uses: ./.github/workflows/ci.yml
-
   release:
-    name: Publier la Release
-    needs: build
-    runs-on: ubuntu-latest
+    name: Construire et publier la Release
+    runs-on: windows-latest
+    timeout-minutes: 45
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/download-artifact@v8
-        with:
-          name: PCOptimizer
-          path: publish
+      - uses: ./.github/actions/construire
 
       - name: Création de la Release
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
@@ -40,16 +35,15 @@ jobs:
           sha256sum --check PCOptimizer.exe.sha256
           hash=$(cut -d' ' -f1 PCOptimizer.exe.sha256)
           cat > notes.md <<NOTES
-          Télécharge **PCOptimizer.exe** et lance-le : rien à installer. Windows 10 ou 11, 64 bits.
+          Téléchargez **PCOptimizer.exe** et lancez-le : rien à installer. Windows 10 ou 11, 64 bits.
 
           **SHA-256** : \`$hash\`
 
           Pour vérifier le fichier dans PowerShell : \`Get-FileHash .\PCOptimizer.exe\`
 
           L'exécutable n'est pas signé : Windows SmartScreen peut afficher « Windows a protégé votre ordinateur ».
-          Vérifie d'abord l'empreinte, puis choisis « Informations complémentaires » et « Exécuter quand même ».
+          Vérifiez d'abord l'empreinte, puis choisissez « Informations complémentaires » et « Exécuter quand même ».
           NOTES
-          sed -i 's/^          //' notes.md
           options=()
           # 0.x et suffixes (-beta…) : pré-version.
           case "$TAG" in v0.*|*-*) options+=(--prerelease) ;; esac

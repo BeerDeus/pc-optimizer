@@ -1,0 +1,183 @@
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
+using PcOptimizer.Windows.Interop;
+
+namespace PcOptimizer.Windows.FileSystem;
+
+[Flags]
+public enum PinOptions
+{
+    None = 0,
+
+    /// <summary>Permet de lire le contenu par le même handle (pour revérifier l'empreinte avant de supprimer).</summary>
+    ReadContent = 1,
+
+    /// <summary>Refuse l'ouverture si un autre programme utilise le fichier, et l'empêche de l'ouvrir ensuite.</summary>
+    Exclusive = 2,
+
+    /// <summary>Demande le droit de suppression.</summary>
+    ForDeletion = 4,
+}
+
+/// <summary>
+/// Fichier, dossier ou lien « épinglé » par un handle, sans jamais suivre un lien ni déclencher de téléchargement.
+/// Contrôle et suppression portent sur le même objet : remplacer un dossier par une junction entre les deux
+/// n'a aucun effet. C'est la seule façon autorisée de supprimer dans cette application.
+/// </summary>
+public sealed class PinnedEntry : IDisposable
+{
+    private const uint NameSurrogateBit = 0x2000_0000;
+
+    private readonly SafeFileHandle _handle;
+
+    private PinnedEntry(SafeFileHandle handle, string finalPath, FileNative.ByHandleFileInformation info, uint reparseTag)
+    {
+        _handle = handle;
+        FinalPath = finalPath;
+        Attributes = (FileAttributes)info.Attributes;
+        Size = ((long)info.SizeHigh << 32) | info.SizeLow;
+        LastWriteUtc = ToDate(info.WriteHigh, info.WriteLow);
+        CreationUtc = ToDate(info.CreationHigh, info.CreationLow);
+        LinkCount = info.LinkCount;
+        VolumeSerial = info.VolumeSerial;
+        FileId = ((ulong)info.IndexHigh << 32) | info.IndexLow;
+        ReparseTag = reparseTag;
+    }
+
+    /// <summary>Chemin réel, sans préfixe « \\?\ ». Pour un lien, le chemin du lien lui-même.</summary>
+    public string FinalPath { get; }
+
+    public FileAttributes Attributes { get; }
+
+    public long Size { get; }
+
+    public DateTime LastWriteUtc { get; }
+
+    public DateTime CreationUtc { get; }
+
+    public uint LinkCount { get; }
+
+    public uint VolumeSerial { get; }
+
+    public ulong FileId { get; }
+
+    public uint ReparseTag { get; }
+
+    public bool IsDirectory => Attributes.HasFlag(FileAttributes.Directory);
+
+    /// <summary>Junction, lien symbolique ou point de montage.</summary>
+    public bool IsLink => Attributes.HasFlag(FileAttributes.ReparsePoint) && (ReparseTag & NameSurrogateBit) != 0;
+
+    /// <exception cref="FileNotFoundException">L'élément n'existe pas.</exception>
+    /// <exception cref="UnauthorizedAccessException">Accès refusé.</exception>
+    /// <exception cref="IOException">Fichier utilisé par un autre programme ou illisible.</exception>
+    public static unsafe PinnedEntry Open(string path, PinOptions options)
+    {
+        var access = FileNative.FileReadAttributes;
+        if (options.HasFlag(PinOptions.ReadContent))
+        {
+            access |= FileNative.GenericRead;
+        }
+
+        if (options.HasFlag(PinOptions.ForDeletion))
+        {
+            access |= FileNative.Delete;
+        }
+
+        var handle = FileNative.CreateFile(
+            ExtendedPath.Add(path),
+            access,
+            options.HasFlag(PinOptions.Exclusive) ? FileNative.ShareNone : FileNative.ShareAll,
+            0,
+            FileNative.OpenExisting,
+            FileNative.FlagBackupSemantics | FileNative.FlagOpenReparsePoint | FileNative.FlagOpenNoRecall,
+            0);
+        if (handle.IsInvalid)
+        {
+            var error = Marshal.GetLastPInvokeError();
+            handle.Dispose();
+            throw ToException(error, path);
+        }
+
+        try
+        {
+            if (!FileNative.GetFileInformationByHandle(handle, out var info))
+            {
+                throw ToException(Marshal.GetLastPInvokeError(), path);
+            }
+
+            uint tag = 0;
+            if (((FileAttributes)info.Attributes).HasFlag(FileAttributes.ReparsePoint))
+            {
+                FileNative.AttributeTagInformation tagInfo;
+                if (!FileNative.GetFileInformationByHandleEx(
+                    handle, FileNative.FileAttributeTagInfo, &tagInfo, (uint)sizeof(FileNative.AttributeTagInformation)))
+                {
+                    throw ToException(Marshal.GetLastPInvokeError(), path);
+                }
+
+                tag = tagInfo.ReparseTag;
+            }
+
+            var final = FileNative.FinalPath(handle)
+                ?? throw new IOException("Emplacement réel illisible : " + path);
+            return new PinnedEntry(handle, ExtendedPath.Remove(final), info, tag);
+        }
+        catch
+        {
+            handle.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>Lit le contenu par ce handle. Nécessite <see cref="PinOptions.ReadContent"/>.</summary>
+    public int Read(Span<byte> buffer, long offset) => RandomAccess.Read(_handle, buffer, offset);
+
+    /// <summary>
+    /// Supprime l'objet épinglé et lui seul : un dossier non vide est refusé, un lien est supprimé sans toucher sa cible.
+    /// L'appelant doit avoir contrôlé <see cref="FinalPath"/> avec la liste noire.
+    /// </summary>
+    public unsafe void Delete()
+    {
+        var flags = FileNative.DispositionDelete | FileNative.DispositionPosixSemantics | FileNative.DispositionIgnoreReadOnly;
+        if (FileNative.SetFileInformationByHandle(_handle, FileNative.FileDispositionInfoEx, &flags, sizeof(uint)))
+        {
+            return;
+        }
+
+        var error = Marshal.GetLastPInvokeError();
+        if (error is FileNative.ErrorInvalidParameter or FileNative.ErrorNotSupported)
+        {
+            // Système de fichiers sans sémantique POSIX.
+            byte delete = 1;
+            if (FileNative.SetFileInformationByHandle(_handle, FileNative.FileDispositionInfo, &delete, sizeof(byte)))
+            {
+                return;
+            }
+
+            error = Marshal.GetLastPInvokeError();
+        }
+
+        throw ToException(error, FinalPath);
+    }
+
+    public void Dispose() => _handle.Dispose();
+
+    internal static Exception ToException(int error, string path)
+    {
+        var message = new Win32Exception(error).Message;
+        return error switch
+        {
+            FileNative.ErrorFileNotFound or FileNative.ErrorPathNotFound => new FileNotFoundException(message, path),
+            FileNative.ErrorAccessDenied => new UnauthorizedAccessException($"{message} : {path}"),
+            _ => new IOException($"{message} : {path}", unchecked((int)0x8007_0000) | error),
+        };
+    }
+
+    private static DateTime ToDate(uint high, uint low)
+    {
+        var ticks = ((long)high << 32) | low;
+        return ticks <= 0 ? DateTime.UnixEpoch : DateTime.FromFileTimeUtc(ticks);
+    }
+}

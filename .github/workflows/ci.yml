@@ -3,7 +3,6 @@ name: CI
 on:
   push:
     branches: ["**"]
-  workflow_call:
   workflow_dispatch:
 
 permissions:
@@ -25,74 +24,51 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-dotnet@v6
-        with:
-          global-json-file: global.json
+      - uses: ./.github/actions/construire
 
-      - name: Restauration
-        run: dotnet restore PcOptimizer.slnx
-
-      - name: Build
-        run: dotnet build PcOptimizer.slnx -c Release --no-restore
-
-      - name: Tests
-        run: >
-          dotnet test tests/PcOptimizer.Tests/PcOptimizer.Tests.csproj -c Release --no-build
-          -f net10.0-windows --filter "Category!=Captures"
-          --logger "trx;LogFileName=tests.trx" --logger "console;verbosity=normal"
-          --results-directory TestResults --blame-hang-timeout 5m
-
-      - name: Captures d'écran (données fictives)
-        env:
-          PCOPT_CAPTURES: ${{ github.workspace }}\captures
-        run: >
-          dotnet test tests/PcOptimizer.Tests/PcOptimizer.Tests.csproj -c Release --no-build
-          -f net10.0-windows --filter "Category=Captures"
-          --logger "trx;LogFileName=captures.trx" --logger "console;verbosity=normal"
-          --results-directory TestResults --blame-hang-timeout 5m
-
-      - name: Publication du .exe unique
-        run: dotnet publish src/PcOptimizer.App/PcOptimizer.App.csproj -c Release -o publish
-
-      - name: Vérification du .exe
-        shell: pwsh
-        run: |
-          $fichiers = @(Get-ChildItem publish -File)
-          if ($fichiers.Count -ne 1 -or $fichiers[0].Name -ne 'PCOptimizer.exe') {
-            throw "Un seul fichier PCOptimizer.exe attendu, trouvé : $($fichiers.Name -join ', ')"
-          }
-          $exe = $fichiers[0]
-          # Démarrage réel : l'application doit rester ouverte, sans droits demandés ni plantage.
-          $p = Start-Process $exe.FullName -PassThru
-          Start-Sleep -Seconds 20
-          if ($p.HasExited) { throw "L'application s'est fermée au démarrage (code $($p.ExitCode))." }
-          $p.Refresh()
-          Write-Host "Fenêtre : '$($p.MainWindowTitle)'"
-          if ($p.MainWindowTitle -notlike 'PC Optimizer*') { throw "La fenêtre principale ne s'est pas affichée." }
-          Stop-Process -Id $p.Id -Force
-          $hash = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  PCOptimizer.exe" | Set-Content publish/PCOptimizer.exe.sha256 -Encoding ascii
-          Write-Host ("{0:N1} Mo, SHA-256 {1}" -f ($exe.Length / 1MB), $hash)
-
+      # Le quota de stockage d'artifacts est commun à tout le compte GitHub : s'il est atteint, le code n'est pas
+      # en cause. La CI le signale par un avertissement et écrit les captures dans le journal.
       - name: Artifact .exe
+        id: exe
+        continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
           name: PCOptimizer
           path: publish/
+          retention-days: 7
           if-no-files-found: error
 
       - name: Artifact captures
+        id: captures
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
           name: captures
           path: captures/
-          if-no-files-found: warn
+          retention-days: 7
+          if-no-files-found: error
 
       - name: Artifact résultats de tests
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
           name: resultats-tests
           path: TestResults/
+          retention-days: 7
           if-no-files-found: warn
+
+      - name: Signaler un artifact manquant
+        if: always() && (steps.exe.outcome == 'failure' || steps.captures.outcome == 'failure')
+        shell: pwsh
+        run: |
+          Write-Host "::warning::Artifact non envoyé (quota de stockage GitHub Actions du compte probablement atteint)."
+          Get-ChildItem captures -Filter *.png -ErrorAction SilentlyContinue | ForEach-Object {
+            Write-Host "@@CAPTURE $($_.Name)"
+            $texte = [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName))
+            for ($i = 0; $i -lt $texte.Length; $i += 4000) {
+              Write-Host ("@@" + $texte.Substring($i, [Math]::Min(4000, $texte.Length - $i)))
+            }
+            Write-Host "@@FIN"
+          }
