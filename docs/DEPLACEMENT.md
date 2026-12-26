@@ -29,6 +29,8 @@ Seule exception à la règle 1 : un exemplaire resté dans le dossier de copie t
 ```
 Planned → Copying → Verified → Promoted → AwaitingConfirmation → DeletingOriginals → Completed
     └────────┴─────────┴──────────┴──────────────┴──→ RollingBack → RolledBack
+
+Aucune issue possible (disque perdu) : → Closing → Closed
 ```
 
 | État | Où sont les originaux | Reprendre | Revenir |
@@ -38,6 +40,7 @@ Planned → Copying → Verified → Promoted → AwaitingConfirmation → Delet
 | AwaitingConfirmation | Source ou mis de côté, aussi longtemps que voulu | Sans objet | Oui |
 | DeletingOriginals | Chacun a une copie vérifiée | Oui | **Non** |
 | RollingBack | Source | Oui | Oui (c'est la même action) |
+| Closing | Source, sauf ceux déjà supprimés | Oui | Non |
 
 **Pourquoi pas de retour pendant `DeletingOriginals`** : il faudrait recopier vers la source les originaux déjà supprimés, sur un disque souvent presque plein, avec tous les risques d'une nouvelle copie. Or chaque original supprimé a déjà un jumeau relu à la destination : continuer est toujours plus sûr. Pour ramener les fichiers, on fait un nouveau déplacement dans l'autre sens. Le récapitulatif le dit avant de commencer.
 
@@ -64,6 +67,12 @@ Chaque effet est précédé d'une **intention** écrite et vidée sur le disque,
 Le **retour** applique la même suppression par paire dans l'autre sens. Il remet d'abord l'ancien emplacement en service, puis retire les copies. Une copie modifiée ou créée depuis est gardée et listée.
 
 Une **annulation pendant la copie** enchaîne tout de suite sur le retour. Une fois la copie nommée, la bascule va à son terme : elle est brève et réversible.
+
+Un déplacement **sans issue** peut être retiré de la liste. Ce n'est proposé (`MoveJob.CanClose`) que si ni la suite ni le retour ne peuvent aboutir :
+- **Disque perdu ou en panne** : aucun fichier n'est supprimé. Si la destination est perdue, ce qui reste des originaux est remis en service à l'ancien emplacement : dossier Windows rétabli, lien retiré, original renommé. Le compte rendu dit combien de fichiers ne sont plus que sur le disque de destination.
+- **Journal abîmé** : le journal est rangé tel quel dans `journal\archives`, sans rien écraser. Aucun autre fichier n'est touché.
+
+La situation est revérifiée au moment d'agir : si le disque est revenu, la clôture est refusée et la reprise proposée.
 
 Un **échec** (disque plein, fichier ouvert, disque débranché) s'arrête sans rien défaire : l'utilisateur choisit entre Reprendre et Annuler.
 
@@ -103,11 +112,12 @@ Source ou cible en liste noire, OneDrive, fichiers en ligne, chiffrés ou spéci
 - Le propriétaire et les règles d'audit d'un fichier ne sont pas reportés : il faudrait des droits administrateur. Les droits hérités viennent du nouveau dossier parent.
 - Les fichiers creux ou compressés occupent leur taille complète à l'arrivée. Les liens physiques deviennent des fichiers séparés.
 - Un dossier qui porte lui-même un flux alternatif n'est pas supprimé : ce flux n'est pas copié.
-- Si le disque de destination est perdu pendant `DeletingOriginals`, les originaux restants sont intacts, mais le déplacement reste ouvert jusqu'au retour du disque.
+- Si le disque de destination est perdu pendant `DeletingOriginals`, les originaux restants sont intacts et la clôture les remet en service, mais ceux déjà supprimés n'existent plus que sur ce disque.
 - L'invariant suppose un disque qui respecte les demandes d'écriture physique. La relecture avant chaque suppression limite ce risque sans l'annuler.
 
 ## Tests
 
-- `Core/Moving/MoveCrashTests` : coupure avant, pendant et après **chaque** écriture d'un déplacement complet et d'un retour, puis reprise ou retour, puis seconde coupure à chaque écriture de la récupération (toutes sous Linux, une sur onze sous Windows). Un vérificateur indépendant du moteur contrôle l'invariant.
+- `Core/Moving/MoveCrashTests` : coupure avant, pendant et après **chaque** écriture d'un déplacement complet et d'un retour, puis reprise ou retour, puis seconde coupure à chaque écriture de la récupération (toutes sous Linux ; sous Windows, un échantillon qui couvre chaque type d'étape, voir `FaultSampling`). Un vérificateur indépendant du moteur contrôle l'invariant.
 - `Core/Moving/MoveFaultTests` : disque plein, verrou, corruption, annulation, débranchement à chaque écriture, changements faits par l'utilisateur.
+- `Core/Moving/MoveCloseTests` : clôture, coupée à chaque écriture, et archivage d'un journal abîmé.
 - `Windows/Moving` : vrai système de fichiers dans un dossier temporaire, coupures comprises. L'emplacement des vrais dossiers Windows n'est jamais changé.

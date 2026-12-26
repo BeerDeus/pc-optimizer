@@ -57,7 +57,7 @@ public class MoveCloseTests
         var total = 0;
         for (var n = 0; n <= total; n++)
         {
-            foreach (var kind in new[] { CrashKind.Before, CrashKind.Torn, CrashKind.After })
+            foreach (var kind in FaultSampling.Kinds)
             {
                 using var bench = MoveBench.Create(scenario);
                 var (_, job) = await InterruptDeletionAsync(bench);

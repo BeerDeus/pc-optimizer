@@ -81,6 +81,15 @@ internal static class FaultSampling
 {
     public static bool IsExhaustive { get; } = !OperatingSystem.IsWindows();
 
+    /// <summary>
+    /// « Avant l'écriture n » laisse le même disque que « après l'écriture n-1 » : l'échantillon s'en passe.
+    /// </summary>
+    public static IReadOnlyList<CrashKind> Kinds { get; } =
+        IsExhaustive ? [CrashKind.Before, CrashKind.Torn, CrashKind.After] : [CrashKind.Torn, CrashKind.After];
+
+    /// <summary>Doubles coupures : « après » équivaut à « avant » la suivante, donc deux types suffisent partout.</summary>
+    public static IReadOnlyList<CrashKind> DoubleKinds { get; } = IsExhaustive ? [CrashKind.Before, CrashKind.Torn] : [CrashKind.Torn];
+
     public static IReadOnlyList<int> Operations(IReadOnlyList<string> log, int first = 1) =>
         IsExhaustive ? [.. Enumerable.Range(first, log.Count - first + 1)] : OnePerKind(log, first);
 

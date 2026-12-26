@@ -10,8 +10,6 @@ public class MoveCrashTests
 {
     public static TheoryData<string> Scenarios => ["dossier connu", "dossier", "dossier avec lien", "fichier"];
 
-    private static readonly CrashKind[] Kinds = [CrashKind.Before, CrashKind.Torn, CrashKind.After];
-
     /// <summary>Seconde coupure : à chaque écriture, ou une sur onze sous Windows. Voir <see cref="FaultSampling"/>.</summary>
     private static readonly int SecondCrashStep = FaultSampling.IsExhaustive ? 1 : 11;
 
@@ -82,7 +80,7 @@ public class MoveCrashTests
             for (var second = 1 + (n % SecondCrashStep); ; second += SecondCrashStep)
             {
                 var reached = false;
-                foreach (var secondKind in new[] { CrashKind.Before, CrashKind.Torn })
+                foreach (var secondKind in FaultSampling.DoubleKinds)
                 {
                     using var bench = MoveBench.Create(scenario, small: true);
                     await CrashAsync(bench, n, kind, RunWholeMoveAsync);
@@ -106,7 +104,7 @@ public class MoveCrashTests
                     return;
                 }
             }
-        }, kinds: [CrashKind.Before, CrashKind.Torn]);
+        }, kinds: FaultSampling.DoubleKinds);
     }
 
     [Theory]
@@ -142,10 +140,10 @@ public class MoveCrashTests
     }
 
     private static Task ForEachCrashAsync(
-        IReadOnlyList<string> log, Func<int, CrashKind, Task> body, int first = 1, CrashKind[]? kinds = null) =>
+        IReadOnlyList<string> log, Func<int, CrashKind, Task> body, int first = 1, IReadOnlyList<CrashKind>? kinds = null) =>
         Parallel.ForEachAsync(
             from n in FaultSampling.Operations(log, first)
-            from kind in kinds ?? Kinds
+            from kind in kinds ?? FaultSampling.Kinds
             select (n, kind),
             async (item, _) =>
             {

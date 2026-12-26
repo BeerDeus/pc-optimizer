@@ -310,6 +310,34 @@ public class MoveFaultTests
         };
         Assert.Equal(ActionOutcome.Succeeded, (await session.MoveAsync(bench.Request)).Outcome);
         Assert.True(done);
+
+        // Vu dès la copie, avant même d'être noté « fait » : la relecture finale n'est qu'un second filet.
+        Assert.DoesNotContain("journal CopyDiscardIntent", session.Faults.Log);
+        bench.AssertAwaiting(await session.OnlyJobAsync());
+    }
+
+    [Theory]
+    [MemberData(nameof(Scenarios))]
+    public async Task Source_modifiee_juste_apres_sa_relecture(string scenario)
+    {
+        // Les empreintes concordent encore : seules la taille et la date trahissent le changement.
+        using var bench = MoveBench.Create(scenario);
+        var session = bench.Start();
+        var relative = scenario == "fichier" ? "" : @"Sous\rapport.txt";
+        var source = relative.Length == 0 ? bench.Source : bench.Source + '\\' + relative;
+        var simulation = await session.Service.SimulateAsync(bench.Request, null, default);
+        var done = false;
+        session.Files.AfterFingerprint = path =>
+        {
+            if (!done && path == source)
+            {
+                done = true;
+                Update(bench, relative, "version plus récente");
+            }
+        };
+        Assert.Equal(ActionOutcome.Succeeded, (await session.Service.ExecuteAsync(simulation.Confirm(), null, default)).Outcome);
+        Assert.True(done);
+        Assert.DoesNotContain("journal CopyDiscardIntent", session.Faults.Log);
         bench.AssertAwaiting(await session.OnlyJobAsync());
     }
 

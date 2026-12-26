@@ -142,6 +142,9 @@ internal sealed class PortableMoveFileSystem(PortableDisk disk, FaultInjector fa
     /// <summary>Comme NTFS pour un fichier à plusieurs liens physiques : la liste du dossier n'est pas à jour.</summary>
     public HashSet<string> StaleListing { get; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Appelé après chaque lecture complète d'un fichier, avec son chemin.</summary>
+    public Action<string>? AfterFingerprint { get; set; }
+
     /// <summary>Corruption silencieuse : modifie un octet de la copie qui vient d'être écrite.</summary>
     public Func<string, bool>? CorruptCopy { get; set; }
 
@@ -219,7 +222,7 @@ internal sealed class PortableMoveFileSystem(PortableDisk disk, FaultInjector fa
             throw new MoveIOException(MoveErrorKind.AccessDenied, path, "Accès refusé.");
         }
 
-        return new Pinned(disk, faults, disk.Follow(path, includeSelf: false), entry, mode);
+        return new Pinned(this, disk, faults, disk.Follow(path, includeSelf: false), entry, mode);
     }
 
     public void CreateDirectory(string path) => faults.Write("dossier " + path, () =>
@@ -337,14 +340,16 @@ internal sealed class PortableMoveFileSystem(PortableDisk disk, FaultInjector fa
 
     private sealed class Pinned : IPinnedItem
     {
+        private readonly PortableMoveFileSystem _owner;
         private readonly PortableDisk _disk;
         private readonly FaultInjector _faults;
         private readonly string _host;
         private readonly PinMode _mode;
         private readonly FileStream? _stream;
 
-        public Pinned(PortableDisk disk, FaultInjector faults, string path, MoveEntry entry, PinMode mode)
+        public Pinned(PortableMoveFileSystem owner, PortableDisk disk, FaultInjector faults, string path, MoveEntry entry, PinMode mode)
         {
+            _owner = owner;
             _disk = disk;
             _faults = faults;
             _host = disk.Host(path);
@@ -374,6 +379,7 @@ internal sealed class PortableMoveFileSystem(PortableDisk disk, FaultInjector fa
             _stream!.Position = 0;
             var hash = SHA256.HashData(_stream);
             bytesRead?.Invoke(_stream.Length);
+            _owner.AfterFingerprint?.Invoke(FinalPath);
             return new(_stream.Length, Convert.ToHexStringLower(hash));
         }
 
