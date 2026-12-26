@@ -6,13 +6,16 @@ using PcOptimizer.Core.Diagnostics;
 using PcOptimizer.Core.Elevation;
 using PcOptimizer.Core.History;
 using PcOptimizer.Core.Logging;
+using PcOptimizer.Core.Safety;
+using PcOptimizer.Core.Scanning;
 using PcOptimizer.Core.Settings;
 
 namespace PcOptimizer.Tests.App.Support;
 
 /// <summary>Services fictifs de l'interface. Ils ne lisent et n'écrivent rien sur le PC.</summary>
 internal sealed class FakeServices : ILocalLog, ISettingsStore, IHistoryStore, IStorageInventory, IDiagnosticCollector,
-    IVerdictEngine, IReportExporter, IPriorityActionProvider, IElevatedClient, ISystemAppearance, ILocationOpener, IFileDialogs
+    IVerdictEngine, IReportExporter, IPriorityActionProvider, IElevatedClient, ISystemAppearance, ILocationOpener, IShellOpener, IFileDialogs,
+    ISystemLocationsProvider, IDiskScanner, IDuplicateFinder
 {
     public FakeServices(FakePc? pc = null) => Pc = pc ?? FakePcs.Healthy;
 
@@ -53,6 +56,18 @@ internal sealed class FakeServices : ILocalLog, ISettingsStore, IHistoryStore, I
 
     public bool IsElevated { get; set; }
 
+    public bool ExplorerWorks { get; set; } = true;
+
+    public ScanResult Scan { get; set; } = FakeScans.FullDisk;
+
+    public ScanOptions? LastScan { get; private set; }
+
+    public Exception? ScanError { get; set; }
+
+    public TaskCompletionSource? ScanGate { get; set; }
+
+    public IReadOnlyList<DuplicateGroup> Duplicates { get; set; } = FakeScans.Duplicates;
+
     public string DirectoryPath { get; set; } = @"C:\Users\Camille\AppData\Local\PcOptimizer\journaux";
 
     public bool? AppsUseLightTheme { get; set; } = true;
@@ -69,6 +84,10 @@ internal sealed class FakeServices : ILocalLog, ISettingsStore, IHistoryStore, I
         PriorityActions = this,
         Elevated = this,
         Appearance = this,
+        DiskScanner = this,
+        DuplicateFinder = this,
+        Locations = this,
+        ShellOpener = this,
         LocationOpener = this,
         FileDialogs = this,
     };
@@ -136,7 +155,29 @@ internal sealed class FakeServices : ILocalLog, ISettingsStore, IHistoryStore, I
 
     public void OpenFolder(string directory) => Open(directory);
 
-    public void ShowInFolder(string path) => Open(path);
+    public Task<bool> ShowInExplorer(string path)
+    {
+        Open(path);
+        return Task.FromResult(ExplorerWorks);
+    }
+
+    public SystemLocations Get() => FakePcs.Locations;
+
+    public async Task<ScanResult> ScanAsync(ScanOptions options, IProgress<ScanProgress>? progress, CancellationToken cancellationToken)
+    {
+        LastScan = options;
+        progress?.Report(new ScanProgress(options.VolumeUsedBytes is null ? null : 0.37, 214_532, 171L * 1024 * 1024 * 1024, @"C:\Users"));
+        if (ScanGate is { } gate)
+        {
+            await gate.Task.WaitAsync(cancellationToken);
+        }
+
+        return ScanError is null ? Scan : throw ScanError;
+    }
+
+    public Task<IReadOnlyList<DuplicateGroup>> FindAsync(
+        IReadOnlyList<ScannedFile> files, IProgress<OperationProgress>? progress, CancellationToken cancellationToken) =>
+        Task.FromResult(Duplicates);
 
     public string? PickSavePath(string title, string suggestedName, string filter) => SavePath;
 

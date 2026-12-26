@@ -7,12 +7,15 @@ using PcOptimizer.Core.Elevation;
 using PcOptimizer.Core.History;
 using PcOptimizer.Core.Logging;
 using PcOptimizer.Core.Safety;
+using PcOptimizer.Core.Scanning;
 using PcOptimizer.Core.Settings;
 using PcOptimizer.Core.Startup;
+using PcOptimizer.Windows.Common;
 using PcOptimizer.Windows.Desktop;
 using PcOptimizer.Windows.Diagnostics;
 using PcOptimizer.Windows.Elevation;
 using PcOptimizer.Windows.Safety;
+using PcOptimizer.Windows.Scanning;
 using PcOptimizer.Windows.Startup;
 
 namespace PcOptimizer.App.Composition;
@@ -39,6 +42,10 @@ public sealed partial class AppServices
             ReportExporter = domain.ReportExporter,
             PriorityActions = domain.PriorityActions,
             Elevated = domain.Elevated,
+            DiskScanner = domain.DiskScanner,
+            DuplicateFinder = domain.DuplicateFinder,
+            Locations = locations,
+            ShellOpener = new WindowsShellOpener(),
             Appearance = new WindowsAppearance(),
             LocationOpener = new WindowsLocationOpener(locations),
             FileDialogs = new WpfFileDialogs(),
@@ -51,6 +58,7 @@ public sealed partial class AppServices
         var places = locations.Get();
         var storage = new WindowsStorageInventory();
         var startup = new WindowsStartupInventory(StartupProtection.FindReason);
+        var files = new WindowsSafeFileReader();
         var scrubber = new PersonalDataScrubber(Environment.UserName, Environment.MachineName, [places.UserProfile]);
         return new DomainServices(
             new JsonSettingsStore(Path.Join(places.AppDataDirectory, "reglages.json")),
@@ -60,7 +68,9 @@ public sealed partial class AppServices
             new VerdictEngine(),
             new ReportExporter(scrubber),
             new CorePriorityActionProvider(),
-            new ElevatedClient());
+            new ElevatedClient(),
+            new DiskScanner(new WindowsDirectoryEnumerator()),
+            new DuplicateFinder(files, files, new FileAdvisor(locations).IsExcludedFromDuplicates));
     }
 
     private sealed record DomainServices(
@@ -71,5 +81,7 @@ public sealed partial class AppServices
         IVerdictEngine VerdictEngine,
         IReportExporter ReportExporter,
         IPriorityActionProvider PriorityActions,
-        IElevatedClient Elevated);
+        IElevatedClient Elevated,
+        IDiskScanner DiskScanner,
+        IDuplicateFinder DuplicateFinder);
 }

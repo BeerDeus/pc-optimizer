@@ -1,9 +1,12 @@
 using PcOptimizer.App.Services;
+using PcOptimizer.Core.Common;
 using PcOptimizer.Core.Desktop;
 using PcOptimizer.Core.Diagnostics;
 using PcOptimizer.Core.Elevation;
 using PcOptimizer.Core.History;
 using PcOptimizer.Core.Logging;
+using PcOptimizer.Core.Safety;
+using PcOptimizer.Core.Scanning;
 using PcOptimizer.Core.Settings;
 
 namespace PcOptimizer.App.Composition;
@@ -31,6 +34,15 @@ public sealed partial class AppServices
     public required IPriorityActionProvider PriorityActions { get; init; }
 
     public required IElevatedClient Elevated { get; init; }
+
+    public required IDiskScanner DiskScanner { get; init; }
+
+    public required IDuplicateFinder DuplicateFinder { get; init; }
+
+    /// <summary>Emplacements lus une fois : disque de Windows, dossiers à signaler comme système.</summary>
+    public required ISystemLocationsProvider Locations { get; init; }
+
+    public required IShellOpener ShellOpener { get; init; }
 
     public required ISystemAppearance Appearance { get; init; }
 

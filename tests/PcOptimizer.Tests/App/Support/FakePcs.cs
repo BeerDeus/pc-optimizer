@@ -1,5 +1,6 @@
 using PcOptimizer.App.Services;
 using PcOptimizer.Core.Diagnostics;
+using PcOptimizer.Core.Safety;
 using PcOptimizer.Core.Startup;
 
 namespace PcOptimizer.Tests.App.Support;
@@ -12,6 +13,20 @@ internal static class FakePcs
     private const long Mo = 1024L * 1024;
     private const long Go = 1024 * Mo;
     private static readonly DateTimeOffset Now = new(2026, 3, 14, 10, 32, 0, TimeSpan.FromHours(1));
+
+    public static SystemLocations Locations { get; } = new()
+    {
+        SystemDrive = @"C:\",
+        WindowsDirectory = @"C:\Windows",
+        ProgramFilesDirectories = [@"C:\Program Files", @"C:\Program Files (x86)"],
+        ProgramData = @"C:\ProgramData",
+        UsersDirectory = @"C:\Users",
+        UserProfile = @"C:\Users\Camille",
+        LocalAppData = @"C:\Users\Camille\AppData\Local",
+        RoamingAppData = @"C:\Users\Camille\AppData\Roaming",
+        AppDataDirectory = @"C:\Users\Camille\AppData\Local\PcOptimizer",
+        ExecutablePath = @"C:\Users\Camille\Downloads\PCOptimizer.exe",
+    };
 
     /// <summary>Portable de 2016 : disque dur classique presque plein, peu de mémoire.</summary>
     public static FakePc SlowAndFull { get; } = new(

@@ -10,11 +10,8 @@ public interface ISystemAppearance
     void SetTitleBarTheme(nint window, bool dark);
 }
 
-/// <summary>Ouvre l'Explorateur de fichiers. Ne modifie rien.</summary>
+/// <summary>Ouvre un dossier dans l'Explorateur. Ne modifie rien. Pour montrer un élément, voir <see cref="Common.IShellOpener"/>.</summary>
 public interface ILocationOpener
 {
     void OpenFolder(string directory);
-
-    /// <summary>Ouvre le dossier parent avec l'élément sélectionné.</summary>
-    void ShowInFolder(string path);
 }

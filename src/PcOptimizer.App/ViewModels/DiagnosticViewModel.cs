@@ -4,7 +4,6 @@ using CommunityToolkit.Mvvm.Input;
 using PcOptimizer.App.Services;
 using PcOptimizer.App.Shell;
 using PcOptimizer.Core.Common;
-using PcOptimizer.Core.Desktop;
 using PcOptimizer.Core.Diagnostics;
 using PcOptimizer.Core.Elevation;
 using PcOptimizer.Core.Logging;
@@ -32,7 +31,7 @@ public sealed partial class DiagnosticViewModel : ScreenViewModel
     private readonly IReportExporter _exporter;
     private readonly IElevatedClient _elevated;
     private readonly IFileDialogs _dialogs;
-    private readonly ILocationOpener _opener;
+    private readonly IShellOpener _opener;
     private readonly INavigationService _navigation;
     private readonly ILocalLog _log;
 
@@ -41,7 +40,7 @@ public sealed partial class DiagnosticViewModel : ScreenViewModel
         IReportExporter exporter,
         IElevatedClient elevated,
         IFileDialogs dialogs,
-        ILocationOpener opener,
+        IShellOpener opener,
         INavigationService navigation,
         ILocalLog log)
     {
@@ -220,7 +219,7 @@ public sealed partial class DiagnosticViewModel : ScreenViewModel
         {
             var content = await Task.Run(() => render(latest.Snapshot, latest.Verdict));
             var written = await ReportWriter.WriteAsync(path, content, CancellationToken.None);
-            ShowNotice(NoticeKind.Success, $"Rapport enregistré : {written}", "Ouvrir l'emplacement", () => OpenLocation(written));
+            ShowNotice(NoticeKind.Success, $"Rapport enregistré : {written}", "Ouvrir l'emplacement", () => _ = OpenLocationAsync(written));
         }
         catch (Exception e)
         {
@@ -231,15 +230,20 @@ public sealed partial class DiagnosticViewModel : ScreenViewModel
         }
     }
 
-    private void OpenLocation(string path)
+    private async Task OpenLocationAsync(string path)
     {
+        var shown = false;
         try
         {
-            _opener.ShowInFolder(path);
+            shown = await _opener.ShowInExplorer(path);
         }
         catch (Exception e)
         {
             _log.Error("Ouverture de l'emplacement", e);
+        }
+
+        if (!shown)
+        {
             ShowNotice(NoticeKind.Warning, $"L'Explorateur n'a pas pu s'ouvrir. Votre rapport est bien enregistré : {path}");
         }
     }

@@ -8,8 +8,6 @@ public sealed class WindowsLocationOpener(ISystemLocationsProvider locations) : 
 {
     public void OpenFolder(string directory) => Start(Quote(directory));
 
-    public void ShowInFolder(string path) => Start("/select," + Quote(path));
-
     internal static string Quote(string path)
     {
         // Un chemin Windows ne contient jamais de guillemet : en trouver un signale une donnée douteuse.

@@ -1,6 +1,7 @@
 using PcOptimizer.App.Services;
 using PcOptimizer.App.Shell;
 using PcOptimizer.App.ViewModels;
+using PcOptimizer.Core.Scanning;
 
 namespace PcOptimizer.App.Composition;
 
@@ -15,9 +16,27 @@ public static class ShellFactory
         var operations = new OperationHost(log);
         var session = new DiagnosticSession(services.DiagnosticCollector, services.VerdictEngine, services.Elevated, operations);
         var shell = new ShellViewModel(features, operations, services.LocationOpener, log);
+        var moveDraft = new MoveDraft();
         shell.Register(ScreenId.Home, () => new HomeViewModel(services.Storage, services.PriorityActions, session, shell, services.Elevated, log));
         shell.Register(ScreenId.Diagnostic, () => new DiagnosticViewModel(
-            session, services.ReportExporter, services.Elevated, services.FileDialogs, services.LocationOpener, shell, log));
+            session, services.ReportExporter, services.Elevated, services.FileDialogs, services.ShellOpener, shell, log));
+        shell.Register(ScreenId.DiskSpace, () =>
+        {
+            var advisor = new FileAdvisor(services.Locations);
+            return new DiskSpaceViewModel(
+                services.DiskScanner,
+                services.DuplicateFinder,
+                new ScanQueries(advisor),
+                advisor,
+                services.Storage,
+                services.ShellOpener,
+                settings,
+                operations,
+                shell,
+                moveDraft,
+                log,
+                services.Locations.Get());
+        });
         shell.Register(ScreenId.Settings, () => new SettingsViewModel(settings, features, services.LocationOpener, log));
         shell.Navigate(ScreenId.Home);
         return shell;
