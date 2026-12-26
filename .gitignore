@@ -7,3 +7,4 @@ captures/
 .vs/
 .idea/
 *.user
+.claude/worktrees/
