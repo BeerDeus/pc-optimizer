@@ -203,8 +203,6 @@ public sealed class DiagnosticViewModelTests : IDisposable
         new DiagnosticSession(_services, _services, _services, operations ?? new OperationHost(_services)),
         _services,
         _services,
-        _services,
-        _services,
-        _navigation,
-        _services);
+        new ReportSaver(_services, _services, _services),
+        _navigation);
 }

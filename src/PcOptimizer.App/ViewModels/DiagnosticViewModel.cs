@@ -6,7 +6,6 @@ using PcOptimizer.App.Shell;
 using PcOptimizer.Core.Common;
 using PcOptimizer.Core.Diagnostics;
 using PcOptimizer.Core.Elevation;
-using PcOptimizer.Core.Logging;
 using PcOptimizer.Core.Startup;
 
 namespace PcOptimizer.App.ViewModels;
@@ -30,27 +29,21 @@ public sealed partial class DiagnosticViewModel : ScreenViewModel
     private readonly DiagnosticSession _session;
     private readonly IReportExporter _exporter;
     private readonly IElevatedClient _elevated;
-    private readonly IFileDialogs _dialogs;
-    private readonly IShellOpener _opener;
+    private readonly ReportSaver _saver;
     private readonly INavigationService _navigation;
-    private readonly ILocalLog _log;
 
     public DiagnosticViewModel(
         DiagnosticSession session,
         IReportExporter exporter,
         IElevatedClient elevated,
-        IFileDialogs dialogs,
-        IShellOpener opener,
-        INavigationService navigation,
-        ILocalLog log)
+        ReportSaver saver,
+        INavigationService navigation)
     {
         _session = session;
         _exporter = exporter;
         _elevated = elevated;
-        _dialogs = dialogs;
-        _opener = opener;
+        _saver = saver;
         _navigation = navigation;
-        _log = log;
         _session.Changed += (_, _) => ShowResult();
         _session.Operations.PropertyChanged += (_, e) =>
         {
@@ -194,58 +187,21 @@ public sealed partial class DiagnosticViewModel : ScreenViewModel
     private bool CanReadMore() => HasResult && !IsBusy && CanOfferDeepRead;
 
     [RelayCommand(CanExecute = nameof(HasResult))]
-    private Task ExportHtmlAsync() =>
-        ExportAsync("html", "Page web (*.html)|*.html", _exporter.ToHtml);
+    private Task ExportHtmlAsync() => ExportAsync("html", ReportSaver.HtmlFilter, _exporter.ToHtml);
 
     [RelayCommand(CanExecute = nameof(HasResult))]
-    private Task ExportJsonAsync() =>
-        ExportAsync("json", "Données JSON (*.json)|*.json", _exporter.ToJson);
+    private Task ExportJsonAsync() => ExportAsync("json", ReportSaver.JsonFilter, _exporter.ToJson);
 
-    private async Task ExportAsync(string extension, string filter, Func<DiagnosticSnapshot, Verdict, string> render)
+    private Task ExportAsync(string extension, string filter, Func<DiagnosticSnapshot, Verdict, string> render)
     {
         if (_session.Latest is not { } latest)
         {
-            return;
+            return Task.CompletedTask;
         }
 
         var date = latest.Snapshot.TakenAt.ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-        if (_dialogs.PickSavePath("Enregistrer le rapport", $"Diagnostic PC {date}.{extension}", filter) is not { } path)
-        {
-            return;
-        }
-
-        Notice = null;
-        try
-        {
-            var content = await Task.Run(() => render(latest.Snapshot, latest.Verdict));
-            var written = await ReportWriter.WriteAsync(path, content, CancellationToken.None);
-            ShowNotice(NoticeKind.Success, $"Rapport enregistré : {written}", "Ouvrir l'emplacement", () => _ = OpenLocationAsync(written));
-        }
-        catch (Exception e)
-        {
-            _log.Error("Export du rapport", e);
-            ShowNotice(
-                NoticeKind.Warning,
-                "Le rapport n'a pas pu être enregistré à cet emplacement. Choisissez un autre dossier, par exemple Documents.");
-        }
-    }
-
-    private async Task OpenLocationAsync(string path)
-    {
-        var shown = false;
-        try
-        {
-            shown = await _opener.ShowInExplorer(path);
-        }
-        catch (Exception e)
-        {
-            _log.Error("Ouverture de l'emplacement", e);
-        }
-
-        if (!shown)
-        {
-            ShowNotice(NoticeKind.Warning, $"L'Explorateur n'a pas pu s'ouvrir. Votre rapport est bien enregistré : {path}");
-        }
+        return _saver.SaveAsync(
+            $"Diagnostic PC {date}.{extension}", filter, () => render(latest.Snapshot, latest.Verdict), notice => Notice = notice);
     }
 
     private void UpdateState()

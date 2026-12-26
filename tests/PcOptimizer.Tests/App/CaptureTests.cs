@@ -30,15 +30,15 @@ public class CaptureTests
     private static readonly Dictionary<string, Scene> Scenes = new()
     {
         ["01-accueil-avant-analyse"] = new(FakePcs.SlowAndFull),
-        ["02-accueil-apres-analyse"] = new(FakePcs.SlowAndFull, AnalyzeAsync, AllScreens: true),
+        ["02-accueil-apres-analyse"] = new(FakePcs.SlowAndFull, AnalyzeAsync),
         ["03-accueil-pc-sain"] = new(FakePcs.Healthy, AnalyzeAsync, Setup: s => s.IsElevated = true),
         ["04-accueil-disque-en-panne"] = new(FakePcs.FailingDisk),
         ["05-accueil-analyse-en-cours"] = new(FakePcs.SlowAndFull, StartAnalysisAsync, Pending: true),
         ["06-accueil-disques-illisibles"] = new(FakePcs.Healthy, Setup: s => s.StorageError = new IOException("Lecture impossible")),
-        ["07-accueil-fenetre-minimale"] = new(FakePcs.SlowAndFull, AnalyzeAsync, 880, 600, 2, AllScreens: true),
+        ["07-accueil-fenetre-minimale"] = new(FakePcs.SlowAndFull, AnalyzeAsync, 880, 600, 2),
         ["10-diagnostic-vide"] = new(FakePcs.SlowAndFull, Show(ScreenId.Diagnostic)),
         ["11-diagnostic-en-cours"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.Diagnostic), StartAnalysisAsync), Pending: true),
-        ["12-diagnostic-disque-lent"] = new(FakePcs.SlowAndFull, Then(AnalyzeAsync, Show(ScreenId.Diagnostic)), AllScreens: true),
+        ["12-diagnostic-disque-lent"] = new(FakePcs.SlowAndFull, Then(AnalyzeAsync, Show(ScreenId.Diagnostic))),
         ["13-diagnostic-pc-sain"] = new(FakePcs.Healthy, Then(AnalyzeAsync, Show(ScreenId.Diagnostic))),
         ["14-diagnostic-disque-en-panne"] = new(FakePcs.FailingDisk, Then(AnalyzeAsync, Show(ScreenId.Diagnostic), ExpandAllAsync)),
         ["15-diagnostic-fenetre-minimale"] = new(FakePcs.SlowAndFull, Then(AnalyzeAsync, Show(ScreenId.Diagnostic)), 880, 600, 2),
@@ -47,31 +47,36 @@ public class CaptureTests
             Then(AnalyzeAsync, Show(ScreenId.Diagnostic), DeclineElevationAsync),
             Setup: s => s.ElevatedStatus = ElevatedStatus.Declined),
         ["20-parametres"] = new(FakePcs.Healthy, Show(ScreenId.Settings)),
-        ["21-parametres-complets"] = new(FakePcs.Healthy, Show(ScreenId.Settings), AllScreens: true),
         ["60-espace-vide"] = new(FakePcs.SlowAndFull, Show(ScreenId.DiskSpace)),
         ["61-espace-en-cours"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.DiskSpace), StartAnalysisAsync), Pending: true),
-        ["62-espace-carte"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.DiskSpace), AnalyzeAsync, SelectLargestTileAsync), AllScreens: true),
-        ["63-espace-liste"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.DiskSpace), AnalyzeAsync, OpenLargestFolderAsListAsync, SelectTab(1)), AllScreens: true),
-        ["64-espace-anciens"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.DiskSpace), AnalyzeAsync, SelectTab(2)), AllScreens: true),
-        ["65-espace-doublons"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.DiskSpace), AnalyzeAsync, FindDuplicatesAsync, SelectTab(3)), AllScreens: true),
-        ["66-espace-fenetre-minimale"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.DiskSpace), AnalyzeAsync, SelectLargestTileAsync), 880, 600, 2, AllScreens: true),
+        ["62-espace-carte"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.DiskSpace), AnalyzeAsync, SelectLargestTileAsync)),
+        ["63-espace-liste"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.DiskSpace), AnalyzeAsync, OpenLargestFolderAsListAsync, SelectTab(1))),
+        ["64-espace-anciens"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.DiskSpace), AnalyzeAsync, SelectTab(2))),
+        ["65-espace-doublons"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.DiskSpace), AnalyzeAsync, FindDuplicatesAsync, SelectTab(3))),
+        ["66-espace-fenetre-minimale"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.DiskSpace), AnalyzeAsync, SelectLargestTileAsync), 880, 600, 2),
         ["70-nettoyage-vide"] = new(FakePcs.SlowAndFull, Show(ScreenId.Cleanup)),
         ["71-nettoyage-en-cours"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.Cleanup), StartAnalysisAsync), Pending: true),
-        ["72-nettoyage-selection"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.Cleanup), AnalyzeAsync), AllScreens: true),
-        ["73-nettoyage-mesure-administrateur"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.Cleanup), AnalyzeAsync, MeasureAsync, ExpandAllAsync), AllScreens: true),
-        ["74-nettoyage-fenetre-minimale"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.Cleanup), AnalyzeAsync), 880, 600, 2, AllScreens: true),
+        ["72-nettoyage-selection"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.Cleanup), AnalyzeAsync)),
+        ["73-nettoyage-mesure-administrateur"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.Cleanup), AnalyzeAsync, MeasureAsync, ExpandAllAsync)),
+        ["74-nettoyage-fenetre-minimale"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.Cleanup), AnalyzeAsync), 880, 600, 2),
         ["08-accueil-deplacement-interrompu"] = new(FakePcs.SlowAndFull, Setup: s => s.Moves.Jobs.Add(FakeMoves.Interrupted)),
         ["80-deplacement-vide"] = new(FakePcs.SlowAndFull, Show(ScreenId.Move)),
-        ["81-deplacement-choix"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.Move), ChooseMoveAsync), AllScreens: true),
+        ["81-deplacement-choix"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.Move), ChooseMoveAsync)),
         ["82-deplacement-ouverts"] = new(
             FakePcs.SlowAndFull,
             Then(Show(ScreenId.Move), ExpandAllAsync),
-            AllScreens: true,
             Setup: s => s.Moves.Jobs.AddRange([FakeMoves.Awaiting, FakeMoves.Interrupted, FakeMoves.Deleting, FakeMoves.Damaged])),
         ["83-deplacement-recapitulatif"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.Move), ChooseMoveAsync, PrepareMoveAsync)),
         ["84-deplacement-confirmation"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.Move), FinalizeMoveAsync), Setup: s => s.Moves.Jobs.Add(FakeMoves.Awaiting)),
         ["85-deplacement-fermeture"] = new(FakePcs.SlowAndFull, CloseWhileMovingAsync),
-        ["86-deplacement-fenetre-minimale"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.Move), ChooseMoveAsync), 880, 600, 2, AllScreens: true),
+        ["86-deplacement-fenetre-minimale"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.Move), ChooseMoveAsync), 880, 600, 2),
+        ["90-demarrage"] = new(FakePcs.SlowAndFull, Then(Show(ScreenId.Startup), ExpandAllAsync)),
+        ["91-demarrage-vide"] = new(FakePcs.SlowAndFull, Show(ScreenId.Startup), Setup: s => s.Startup.Entries = []),
+        ["92-demarrage-fenetre-minimale"] = new(FakePcs.SlowAndFull, Show(ScreenId.Startup), 880, 600, 2),
+        ["95-historique-vide"] = new(FakePcs.SlowAndFull, Show(ScreenId.History)),
+        ["96-historique"] = new(FakePcs.SlowAndFull, Show(ScreenId.History), Setup: FillHistory),
+        ["97-historique-illisible"] = new(FakePcs.SlowAndFull, Show(ScreenId.History), Setup: s => s.History.LoadError = new IOException("Lecture impossible")),
+        ["98-historique-fenetre-minimale"] = new(FakePcs.SlowAndFull, Show(ScreenId.History), 880, 600, 2, Setup: FillHistory),
         ["30-recapitulatif-reversible"] = new(FakePcs.Healthy, c => OpenRecapAsync(c, Recaps.Reversible)),
         ["31-recapitulatif-irreversible"] = new(FakePcs.Healthy, c => OpenRecapAsync(c, Recaps.Irreversible)),
         ["32-recapitulatif-bloque"] = new(FakePcs.FailingDisk, c => OpenRecapAsync(c, Recaps.Blocked)),
@@ -156,15 +161,7 @@ public class CaptureTests
         var settings = new AppSettingsService(services, services);
         var manager = new ThemeManager(Application.Current, settings, services);
         ThemeManager.ApplyDictionary(Application.Current, theme);
-        var shell = ShellFactory.Create(app, settings, scene.AllScreens ? new FeatureSet(Enum.GetValues<ScreenId>()) : null);
-        if (scene.AllScreens)
-        {
-            // Écrans pas encore écrits : présents dans la navigation, donc leurs boutons apparaissent.
-            foreach (var id in Enum.GetValues<ScreenId>().Where(id => !shell.CanNavigate(id)))
-            {
-                shell.Register(id, () => throw new InvalidOperationException("Écran absent des captures."));
-            }
-        }
+        var shell = ShellFactory.Create(app, settings);
 
         var window = new MainWindow
         {
@@ -280,6 +277,12 @@ public class CaptureTests
         context.Window.Close();
     }
 
+    private static void FillHistory(FakeServices services)
+    {
+        services.History.Entries.AddRange(FakeHistory.Samples);
+        services.Moves.Jobs.Add(FakeMoves.Awaiting);
+    }
+
     private static Task SelectLargestTileAsync(Context context)
     {
         var map = Descendants<Treemap>(context.Window).Single();
@@ -384,7 +387,6 @@ public class CaptureTests
         double Height = 760,
         double Scale = 1.5,
         bool Pending = false,
-        bool AllScreens = false,
         Action<FakeServices>? Setup = null);
 
     private sealed class Context(FakeServices services, ShellViewModel shell, MainWindow window, FrameworkElement root, ThemeManager theme, Scene scene) : IDisposable

@@ -10,6 +10,7 @@ using PcOptimizer.Core.Moving;
 using PcOptimizer.Core.Safety;
 using PcOptimizer.Core.Scanning;
 using PcOptimizer.Core.Settings;
+using PcOptimizer.Core.Startup;
 
 namespace PcOptimizer.App.Composition;
 
@@ -48,6 +49,14 @@ public sealed partial class AppServices
     public required IMoveService Moves { get; init; }
 
     public required IGameDetector Games { get; init; }
+
+    public required IStartupService Startup { get; init; }
+
+    public required IStartupIssues StartupIssues { get; init; }
+
+    public required IUndoService Undo { get; init; }
+
+    public required IBeforeAfterReport BeforeAfter { get; init; }
 
     /// <summary>Emplacements lus une fois : disque de Windows, dossiers à signaler comme système.</summary>
     public required ISystemLocationsProvider Locations { get; init; }

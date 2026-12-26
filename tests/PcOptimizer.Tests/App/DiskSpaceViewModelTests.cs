@@ -219,9 +219,4 @@ public class DiskSpaceViewModelTests
             _services, _services, new ScanQueries(advisor), advisor, _services, _services, _settings, _operations, _navigation, _draft, _services, FakePcs.Locations,
             new FixedTime());
     }
-
-    private sealed class FixedTime : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => new(2026, 3, 14, 9, 0, 0, TimeSpan.Zero);
-    }
 }
