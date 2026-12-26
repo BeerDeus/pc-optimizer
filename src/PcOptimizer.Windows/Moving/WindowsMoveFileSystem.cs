@@ -157,7 +157,7 @@ public sealed unsafe class WindowsMoveFileSystem : IMoveFileSystem
         return !handle.IsInvalid;
     }
 
-    public IPinnedItem Open(string path, PinMode mode) => WindowsPinnedItem.Open(path, mode);
+    public IPinnedItem Open(string path, PinMode mode) => MoveErrors.RetryWhileBusy(() => WindowsPinnedItem.Open(path, mode));
 
     public void CreateDirectory(string path)
     {
@@ -215,6 +215,9 @@ public sealed unsafe class WindowsMoveFileSystem : IMoveFileSystem
             pointerToContext.Free();
         }
 
+        // Demande arrivée au tout dernier rappel : la copie est entière, mais personne ne l'attend plus.
+        context.Failure?.Throw();
+        cancellationToken.ThrowIfCancellationRequested();
         CompleteCopy(pinned, destination);
     }
 
@@ -242,15 +245,19 @@ public sealed unsafe class WindowsMoveFileSystem : IMoveFileSystem
 
     public void Rename(string source, string destination)
     {
-        // Ni REPLACE_EXISTING ni COPY_ALLOWED : atomique, sur le même volume, jamais d'écrasement.
-        if (!MoveNative.MoveFileEx(ExtendedPath.Add(source), ExtendedPath.Add(destination), MoveNative.MoveWriteThrough))
+        MoveErrors.RetryWhileBusy(() =>
         {
+            // Ni REPLACE_EXISTING ni COPY_ALLOWED : atomique, sur le même volume, jamais d'écrasement.
+            if (MoveNative.MoveFileEx(ExtendedPath.Add(source), ExtendedPath.Add(destination), MoveNative.MoveWriteThrough))
+            {
+                return true;
+            }
+
             var error = Marshal.GetLastPInvokeError();
             throw error == FileNative.ErrorAccessDenied && Find(destination) is not null
                 ? MoveErrors.From(MoveNative.ErrorAlreadyExists, destination)
                 : MoveErrors.From(error, source);
-        }
-
+        });
         FlushDirectory(Path.GetDirectoryName(destination));
     }
 

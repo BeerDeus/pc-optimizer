@@ -45,6 +45,26 @@ internal static class MoveErrors
         }
     }
 
+    /// <summary>
+    /// L'antivirus et l'indexation ouvrent brièvement les fichiers qui viennent d'être écrits : un refus n'est retenu
+    /// que s'il dure. Au plus une seconde d'attente.
+    /// </summary>
+    public static T RetryWhileBusy<T>(Func<T> action)
+    {
+        const int attempts = 6;
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return action();
+            }
+            catch (MoveIOException e) when (attempt < attempts && e.Kind is (MoveErrorKind.InUse or MoveErrorKind.AccessDenied))
+            {
+                Thread.Sleep(200);
+            }
+        }
+    }
+
     public static MoveIOException From(Exception e, string path) => e switch
     {
         MoveIOException known => known,
