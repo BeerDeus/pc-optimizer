@@ -18,7 +18,7 @@ internal sealed class FakeHistory : IHistoryStore, IUndoService, IBeforeAfterRep
     /// <summary>Une action de chaque sorte, sur trois jours.</summary>
     public static IReadOnlyList<HistoryEntry> Samples { get; } =
     [
-        Entry(new(2026, 3, 14, 9, 58, 0, TimeSpan.Zero), HistoryKind.Cleanup, "Nettoyer la sélection", "4,1 Go libérés. 3 éléments utilisés par d'autres programmes ont été laissés en place.", ActionOutcome.Partial) with
+        Entry(new(2026, 3, 14, 9, 58, 0, TimeSpan.Zero), HistoryKind.Cleanup, "Nettoyer la sélection", "4 Go libérés. 3 éléments utilisés par d'autres programmes ont été laissés en place.", ActionOutcome.Partial) with
         {
             FreedBytes = 4 * Go,
             Issues = [new("Journal de l'antivirus", "Utilisé par un autre programme"), new("Cache de Chrome", "Navigateur ouvert : son cache est laissé en place.")],
@@ -31,7 +31,7 @@ internal sealed class FakeHistory : IHistoryStore, IUndoService, IBeforeAfterRep
         {
             Undo = UndoPayloads.ForMove(FakeMoves.Awaiting.Id),
         },
-        Entry(new(2026, 3, 13, 18, 20, 0, TimeSpan.Zero), HistoryKind.Hibernation, "Désactiver la mise en veille prolongée", "La mise en veille prolongée est désactivée : 1,6 Go libérés.", ActionOutcome.Succeeded) with
+        Entry(new(2026, 3, 13, 18, 20, 0, TimeSpan.Zero), HistoryKind.Hibernation, "Désactiver la mise en veille prolongée", "La mise en veille prolongée est désactivée : 1,7 Go libérés.", ActionOutcome.Succeeded) with
         {
             FreedBytes = 1717 * 1024 * 1024L,
             Undo = UndoPayloads.ForHibernation(restoreEnabled: true),

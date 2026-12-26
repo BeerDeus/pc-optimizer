@@ -798,7 +798,10 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="ListBox">
-          <ItemsPresenter />
+          <!-- Petit écran : la navigation défile au lieu de couper « Paramètres ». -->
+          <ScrollViewer Style="{StaticResource ScrollViewer.Page}" Focusable="False">
+            <ItemsPresenter />
+          </ScrollViewer>
         </ControlTemplate>
       </Setter.Value>
     </Setter>

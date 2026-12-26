@@ -78,6 +78,12 @@ public partial class MainWindow : Window
     {
         if (e.PropertyName == nameof(ShellViewModel.CurrentScreen))
         {
+            if (Navigation.IsKeyboardFocusWithin)
+            {
+                // Ctrl+N : le focus suit la sélection au lieu de rester sur l'écran quitté.
+                Dispatcher.BeginInvoke(FocusNavigation);
+            }
+
             ScreenArea.BeginAnimation(OpacityProperty, Motion.IsReduced
                 ? null
                 : new DoubleAnimation(0, 1, Motion.ScreenChange) { FillBehavior = FillBehavior.Stop });

@@ -45,6 +45,16 @@ public sealed class HistoryViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task L_espace_libere_n_est_dit_qu_une_fois()
+    {
+        var sample = FakeHistory.Samples[0];
+        History.Entries.AddRange([sample, sample with { Id = Guid.NewGuid(), Summary = "Nettoyage fait." }]);
+        var rows = (await ActivatedAsync()).Days.SelectMany(d => d.Rows).ToList();
+        Assert.Null(rows.Single(r => r.Summary.Contains("libérés", StringComparison.Ordinal)).Freed);
+        Assert.Equal("4\u00A0Go libérés", rows.Single(r => r.Summary == "Nettoyage fait.").Freed);
+    }
+
+    [Fact]
     public async Task Annuler_n_est_propose_que_si_c_est_encore_possible()
     {
         History.Entries.AddRange(FakeHistory.Samples);

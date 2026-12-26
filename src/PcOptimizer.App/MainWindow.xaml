@@ -46,7 +46,18 @@
                 </Style.Triggers>
               </Style>
             </DockPanel.Style>
-            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" HorizontalAlignment="Left" Margin="10,0,0,24">
+            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal">
+              <StackPanel.Style>
+                <Style TargetType="StackPanel">
+                  <Setter Property="Margin" Value="10,0,0,24" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=local:MainWindow}}" Value="True">
+                      <Setter Property="HorizontalAlignment" Value="Center" />
+                      <Setter Property="Margin" Value="0,0,0,14" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </StackPanel.Style>
               <c:Logo Width="28" Height="28" Brush="{DynamicResource Brush.Accent}" />
               <TextBlock Style="{StaticResource Text.BodyStrong}" FontSize="16" Margin="10,0,0,0" VerticalAlignment="Center" TextWrapping="NoWrap"
                          Text="PC Optimizer"

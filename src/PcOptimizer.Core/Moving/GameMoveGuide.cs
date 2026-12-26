@@ -27,7 +27,7 @@ public static class GameMoveGuide
             "Fermez le jeu, puis ouvrez Epic Games Launcher.",
             "Dans la bibliothèque, cliquez sur les trois points du jeu, puis sur « Gérer ».",
             "À la ligne « Installation », choisissez de déplacer le jeu, puis sélectionnez un dossier sur l'autre disque.",
-            "Attendez la fin avant de lancer le jeu. Si cette option n'apparaît pas, mettez le launcher à jour.",
+            "Attendez la fin avant de lancer le jeu. Si cette option n'apparaît pas, mettez Epic Games Launcher à jour.",
         ],
         _ => throw new ArgumentOutOfRangeException(nameof(launcher)),
     };

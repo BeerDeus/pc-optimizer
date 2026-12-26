@@ -420,8 +420,9 @@ public class CaptureTests
         await context.Shell.Dialog!.ConfirmCommand.ExecuteAsync(null);
     }
 
-    private static ScrollViewer? Page(DependencyObject root) =>
-        Descendants<ScrollViewer>(root).FirstOrDefault(s => s.Style == Application.Current.FindResource("ScrollViewer.Page") && s.IsVisible);
+    /// <summary>Le défilement de l'écran affiché, et non celui de la navigation ou d'une liste.</summary>
+    private static ScrollViewer Page(MainWindow window) =>
+        Descendants<ScrollViewer>((DependencyObject)window.FindName("ScreenArea")).First(s => s.IsVisible);
 
     private static async Task WaitUntilAsync(Func<bool> condition)
     {
@@ -482,7 +483,7 @@ public class CaptureTests
                 return;
             }
 
-            var hidden = Page(window)?.ScrollableHeight ?? 0;
+            var hidden = Page(window).ScrollableHeight;
             if (hidden < 1)
             {
                 return;
@@ -494,7 +495,7 @@ public class CaptureTests
             {
                 root.Height = Math.Min(MaxHeight, root.Height + Math.Ceiling(hidden));
                 await WpfHost.IdleAsync();
-                hidden = Page(window)?.ScrollableHeight ?? 0;
+                hidden = Page(window).ScrollableHeight;
             }
 
             Assert.True(hidden < 1, "La version longue ne montre pas toute la page.");
