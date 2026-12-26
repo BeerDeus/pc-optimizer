@@ -13,10 +13,10 @@ public class MoveCrashTests
     private static readonly CrashKind[] Kinds = [CrashKind.Before, CrashKind.Torn, CrashKind.After];
 
     /// <summary>
-    /// La combinaison de deux coupures donne des milliers de cas : tous sous Linux et macOS, un sur sept sous Windows,
+    /// La combinaison de deux coupures donne des milliers de cas : tous sous Linux et macOS, un sur onze sous Windows,
     /// où créer des fichiers est bien plus lent. La logique exécutée est la même.
     /// </summary>
-    private static readonly int SecondCrashStep = OperatingSystem.IsWindows() ? 7 : 1;
+    private static readonly int SecondCrashStep = OperatingSystem.IsWindows() ? 11 : 1;
 
     [Theory]
     [MemberData(nameof(Scenarios))]

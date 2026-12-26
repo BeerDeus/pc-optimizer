@@ -1,3 +1,4 @@
+using System.IO;
 using PcOptimizer.Core.Actions;
 using PcOptimizer.Core.Diagnostics;
 using PcOptimizer.Core.History;
@@ -21,7 +22,7 @@ internal sealed class MoveSession
             Guard = new PathGuard(new FakeLocations(), resolver),
             Resolver = resolver,
             Files = Files,
-            Journals = new FaultyJournalStorage(new FileMoveJournalStorage(bench.Disk.JournalDirectory), Faults),
+            Journals = new FaultyJournalStorage(bench.Journals ?? new FileMoveJournalStorage(bench.Disk.JournalDirectory), Faults),
             KnownFolders = KnownFolders,
             OneDrive = bench.OneDrive,
             Games = bench.Games,
@@ -80,6 +81,9 @@ internal sealed class MoveBench : IDisposable
 
     public FakeHistory History { get; } = new();
 
+    /// <summary><c>null</c> = vrais fichiers journaux.</summary>
+    public IMoveJournalStorage? Journals { get; private init; }
+
     public MoveRequest Request { get; private set; } = null!;
 
     public string Source => Request.SourcePath;
@@ -91,7 +95,7 @@ internal sealed class MoveBench : IDisposable
 
     public static MoveBench Create(string scenario, bool small = false)
     {
-        var bench = new MoveBench();
+        var bench = new MoveBench { Journals = small ? new MemoryJournalStorage() : null };
         foreach (var (id, name) in FakeKnownFolders.Names)
         {
             bench.Disk.KnownFolders[id] = @"C:\Users\Zoé\" + name;

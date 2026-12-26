@@ -1,3 +1,4 @@
+using System.IO;
 using PcOptimizer.Core.Actions;
 using PcOptimizer.Core.Diagnostics;
 using PcOptimizer.Core.Moving;

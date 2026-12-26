@@ -1,3 +1,5 @@
+using System.IO;
+
 namespace PcOptimizer.Tests.Core.Moving;
 
 /// <summary>Coupure de courant simulée. Volontairement pas une IOException : le moteur ne doit pas pouvoir la rattraper.</summary>

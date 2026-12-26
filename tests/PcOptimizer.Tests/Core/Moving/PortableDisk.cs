@@ -1,3 +1,4 @@
+using System.IO;
 using System.Security.Cryptography;
 using PcOptimizer.Core.Diagnostics;
 using PcOptimizer.Core.Moving;
@@ -214,7 +215,15 @@ internal sealed class PortableMoveFileSystem(PortableDisk disk, FaultInjector fa
             throw new MoveIOException(MoveErrorKind.AccessDenied, path, "Accès refusé.");
         }
 
-        return new Pinned(this, disk, faults, disk.Follow(path, includeSelf: false), entry, mode);
+        try
+        {
+            return new Pinned(disk, faults, disk.Follow(path, includeSelf: false), entry, mode);
+        }
+        catch (IOException e)
+        {
+            // Sous Windows, un même fichier ouvert deux fois avec des partages incompatibles.
+            throw new MoveIOException(MoveErrorKind.InUse, path, "Le fichier est utilisé.", e);
+        }
     }
 
     public void CreateDirectory(string path) => faults.Write("dossier " + path, () =>
@@ -332,9 +341,8 @@ internal sealed class PortableMoveFileSystem(PortableDisk disk, FaultInjector fa
         private readonly PinMode _mode;
         private readonly FileStream? _stream;
 
-        public Pinned(PortableMoveFileSystem owner, PortableDisk disk, FaultInjector faults, string path, MoveEntry entry, PinMode mode)
+        public Pinned(PortableDisk disk, FaultInjector faults, string path, MoveEntry entry, PinMode mode)
         {
-            _ = owner;
             _disk = disk;
             _faults = faults;
             _host = disk.Host(path);
@@ -453,5 +461,44 @@ internal sealed class FaultyJournalStorage(IMoveJournalStorage inner, FaultInjec
         }
 
         public void Dispose() => file.Dispose();
+    }
+}
+
+/// <summary>
+/// Journaux en mémoire, qui survivent à une coupure comme un disque. Sert aux milliers de doubles coupures, où forcer
+/// l'écriture physique de chaque ligne prendrait des heures sous Windows ; les autres tests utilisent les vrais fichiers.
+/// </summary>
+internal sealed class MemoryJournalStorage : IMoveJournalStorage
+{
+    private readonly Dictionary<Guid, List<byte>> _journals = [];
+    private readonly HashSet<Guid> _open = [];
+
+    public IReadOnlyList<Guid> List() => [.. _journals.Keys];
+
+    public byte[] Read(Guid job) => [.. _journals[job]];
+
+    public bool IsInUse(Guid job) => _open.Contains(job);
+
+    public IMoveJournalFile Create(Guid job)
+    {
+        _journals.Add(job, []);
+        return Open(job);
+    }
+
+    public IMoveJournalFile Open(Guid job) => _open.Add(job) ? new Journal(this, job) : throw new MoveJobBusyException();
+
+    public IDisposable LockAdmission() => new MemoryStream();
+
+    private sealed class Journal(MemoryJournalStorage storage, Guid job) : IMoveJournalFile
+    {
+        private readonly List<byte> _bytes = storage._journals[job];
+
+        public byte[] ReadAll() => [.. _bytes];
+
+        public void Truncate(long length) => _bytes.RemoveRange((int)length, _bytes.Count - (int)length);
+
+        public void Append(ReadOnlySpan<byte> line) => _bytes.AddRange(line);
+
+        public void Dispose() => storage._open.Remove(job);
     }
 }

@@ -10,9 +10,6 @@ public sealed record MovePolicy
 
     /// <summary>Tests seulement : un déplacement sur le même disque ne libère rien.</summary>
     internal bool AllowSameVolume { get; init; }
-
-    /// <summary>Tests seulement : un runner peut n'avoir qu'un disque virtuel sans informations.</summary>
-    internal bool IgnoreFileSystem { get; init; }
 }
 
 /// <summary>Avertissements et interdictions sur un disque cible.</summary>
@@ -38,7 +35,7 @@ internal static class MoveTargetAssessor
             Block("C'est déjà le disque de ces fichiers : les déplacer ne libérerait aucun espace.");
         }
 
-        AssessFormat(notices, target, policy);
+        AssessFormat(notices, target);
         switch (snapshot.HealthOf(target))
         {
             case HealthState.Unhealthy:
@@ -98,7 +95,7 @@ internal static class MoveTargetAssessor
         _ => null,
     };
 
-    private static void AssessFormat(List<TargetNotice> notices, VolumeInfo target, MovePolicy policy)
+    private static void AssessFormat(List<TargetNotice> notices, VolumeInfo target)
     {
         switch (target.Kind)
         {
@@ -112,7 +109,7 @@ internal static class MoveTargetAssessor
                 break;
         }
 
-        if (!policy.IgnoreFileSystem && target.FileSystem?.ToUpperInvariant() is not ("NTFS" or "REFS"))
+        if (target.FileSystem?.ToUpperInvariant() is not ("NTFS" or "REFS"))
         {
             notices.Add(new(
                 TargetNoticeLevel.Blocking,

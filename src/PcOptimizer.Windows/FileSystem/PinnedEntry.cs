@@ -18,6 +18,9 @@ public enum PinOptions
 
     /// <summary>Demande le droit de suppression.</summary>
     ForDeletion = 4,
+
+    /// <summary>Laisse les autres programmes lire, mais ni modifier ni supprimer pendant ce temps.</summary>
+    DenyWrites = 8,
 }
 
 /// <summary>
@@ -69,6 +72,9 @@ public sealed class PinnedEntry : IDisposable
     /// <summary>Junction, lien symbolique ou point de montage.</summary>
     public bool IsLink => Attributes.HasFlag(FileAttributes.ReparsePoint) && (ReparseTag & NameSurrogateBit) != 0;
 
+    /// <summary>Pour les lectures d'informations supplémentaires sur ce même objet.</summary>
+    internal SafeFileHandle Handle => _handle;
+
     /// <exception cref="FileNotFoundException">L'élément n'existe pas.</exception>
     /// <exception cref="UnauthorizedAccessException">Accès refusé.</exception>
     /// <exception cref="IOException">Fichier utilisé par un autre programme ou illisible.</exception>
@@ -88,7 +94,9 @@ public sealed class PinnedEntry : IDisposable
         var handle = FileNative.CreateFile(
             ExtendedPath.Add(path),
             access,
-            options.HasFlag(PinOptions.Exclusive) ? FileNative.ShareNone : FileNative.ShareAll,
+            options.HasFlag(PinOptions.Exclusive) ? FileNative.ShareNone
+                : options.HasFlag(PinOptions.DenyWrites) ? FileNative.ShareRead
+                : FileNative.ShareAll,
             0,
             FileNative.OpenExisting,
             FileNative.FlagBackupSemantics | FileNative.FlagOpenReparsePoint | FileNative.FlagOpenNoRecall,
@@ -175,9 +183,10 @@ public sealed class PinnedEntry : IDisposable
         };
     }
 
-    private static DateTime ToDate(uint high, uint low)
+    /// <summary>Date NTFS ; une valeur absurde, possible sur un fichier abîmé, ne doit pas faire échouer la lecture.</summary>
+    internal static DateTime ToDate(uint high, uint low)
     {
         var ticks = ((long)high << 32) | low;
-        return ticks <= 0 ? DateTime.UnixEpoch : DateTime.FromFileTimeUtc(ticks);
+        return ticks <= 0 || ticks > DateTime.MaxValue.ToFileTimeUtc() ? DateTime.UnixEpoch : DateTime.FromFileTimeUtc(ticks);
     }
 }
