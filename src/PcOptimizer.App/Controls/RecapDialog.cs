@@ -35,9 +35,9 @@ public sealed class RecapDialog : Control
 
         // Tab et les flèches tournent dans le panneau sans jamais en sortir.
         KeyboardNavigation.TabNavigationProperty.OverrideMetadata(
-            typeof(RecapDialog), new FrameworkPropertyMetadata(KeyboardNavigationMode.Continue));
+            typeof(RecapDialog), new FrameworkPropertyMetadata(KeyboardNavigationMode.Cycle));
         KeyboardNavigation.ControlTabNavigationProperty.OverrideMetadata(
-            typeof(RecapDialog), new FrameworkPropertyMetadata(KeyboardNavigationMode.Continue));
+            typeof(RecapDialog), new FrameworkPropertyMetadata(KeyboardNavigationMode.Cycle));
         KeyboardNavigation.DirectionalNavigationProperty.OverrideMetadata(
             typeof(RecapDialog), new FrameworkPropertyMetadata(KeyboardNavigationMode.Contained));
     }
@@ -60,7 +60,7 @@ public sealed class RecapDialog : Control
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
         ArgumentNullException.ThrowIfNull(e);
-        if (e.Key == Key.F9 && Model is { } model)
+        if (e.Key == Key.Escape && Model is { } model)
         {
             // Pendant l'action, Échap ne fait rien : l'annulation passe par son bouton, sans geste accidentel.
             if (model.CloseCommand.CanExecute(null))
